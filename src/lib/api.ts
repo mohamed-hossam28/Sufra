@@ -56,3 +56,9 @@ export function saveAccountProfile(input: ProfileInput): Promise<AccountSnapshot
 export function getParticipationEligibility(): Promise<ParticipationEligibility> {
   return request<ParticipationEligibility>("/api/account/participation-check");
 }
+
+export function requestAccessReview(): Promise<{ received: true; message: string }> {
+  return request<{ received: true; message: string }>("/api/account/access-review", {
+    method: "POST",
+  });
+}

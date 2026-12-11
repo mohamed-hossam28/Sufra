@@ -28,9 +28,14 @@ function account(overrides: Partial<AccountRow> = {}): AccountRow {
 class TestPool {
   row: AccountRow | null = null;
   insertCount = 0;
+  accessReviewAccountIds: unknown[] = [];
 
   async query<T>(query: string, values: unknown[] = []): Promise<{ rows: T[] }> {
     const normalized = query.trim().toLowerCase();
+    if (normalized.startsWith("insert into access_review_requests")) {
+      this.accessReviewAccountIds.push(values[0]);
+      return { rows: [] };
+    }
     if (normalized.startsWith("select * from accounts where clerk_user_id")) {
       return { rows: (this.row?.clerk_user_id === values[0] ? [this.row] : []) as T[] };
     }
@@ -254,4 +259,50 @@ test("stopped accounts cannot use participant eligibility", async () => {
     allowed: false,
     reason: "account_stopped",
   });
+});
+
+test("paused accounts can submit an access review without receiving account details", async () => {
+  const pool = new TestPool();
+  pool.row = account({ account_status: "stopped" });
+  const app = await startTestApp(pool, {
+    clerkUserId: "user-1",
+    primaryEmail: testEmail,
+    emailVerified: true,
+  });
+  servers.push(app.server);
+
+  const response = await fetch(`${app.url}/api/account/access-review`, {
+    method: "POST",
+    headers: { "x-test-user": "user-1" },
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 202);
+  assert.deepEqual(body, {
+    received: true,
+    message: "Your access review request has been received.",
+  });
+  assert.deepEqual(pool.accessReviewAccountIds, ["account-1"]);
+  assert.equal(JSON.stringify(body).includes(testEmail), false);
+  assert.equal(JSON.stringify(body).includes("#746281"), false);
+});
+
+test("active accounts cannot submit a paused-account access review", async () => {
+  const pool = new TestPool();
+  pool.row = account({ account_status: "active" });
+  const app = await startTestApp(pool, {
+    clerkUserId: "user-1",
+    primaryEmail: testEmail,
+    emailVerified: true,
+  });
+  servers.push(app.server);
+
+  const response = await fetch(`${app.url}/api/account/access-review`, {
+    method: "POST",
+    headers: { "x-test-user": "user-1" },
+  });
+
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, "account_not_paused");
+  assert.deepEqual(pool.accessReviewAccountIds, []);
 });

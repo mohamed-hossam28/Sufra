@@ -26,6 +26,7 @@ erDiagram
     bookings ||--o{ ratings : qualifies
     accounts ||--o{ ratings : gives
     accounts ||--o{ ratings : receives
+    accounts ||--o{ access_review_requests : requests
     accounts ||--o{ reports : submits
     listings o|--o{ reports : reported_listing
     reservation_chats o|--o{ reports : reported_chat
@@ -46,6 +47,13 @@ erDiagram
         text profile_status
         timestamptz adult_confirmed_at
         timestamptz created_at
+    }
+    access_review_requests {
+        uuid id PK
+        uuid account_id FK
+        text status
+        timestamptz requested_at
+        timestamptz reviewed_at
     }
     listings {
         uuid id PK

@@ -28,7 +28,7 @@ import type {
   ProfileStatus,
   ProfileInput,
 } from "./lib/account";
-import { ApiError, getAccount, getParticipationEligibility, saveAccountProfile } from "./lib/api";
+import { ApiError, getAccount, getParticipationEligibility, requestAccessReview, saveAccountProfile } from "./lib/api";
 
 type Language = "en" | "ar";
 const LanguageContext = createContext<{ language: Language; setLanguage: (language: Language) => void }>({
@@ -76,6 +76,9 @@ const copy = {
     accountState: "Account state", profileState: "Profile", active: "Active", stopped: "Paused", complete: "Complete", incomplete: "Needs a few details",
     readyTitle: "Ready to participate", notReadyTitle: "One more step before participating", readyDesc: "Your account is ready for the wider Sufra experience.", reasonEmail: "Please finish verifying your email to continue.",
     reasonProfile: "Complete your participant profile to continue.", reasonStopped: "This account is paused. Contact Sufra support for help restoring access.",
+    accessReview: "Request an access review", accessReviewHelp: "Ask the Sufra team to review your paused account. This will not reactivate your account automatically.",
+    accessReviewSending: "Sending request…", accessReviewReceived: "Your access review request has been received.",
+    accessReviewError: "We couldn’t send your request. Please try again.",
     reasonGeneric: "Your account is not ready to participate yet.", profileLink: "Complete profile", security: "Account security", account: "Account overview",
     unverifiedTitle: "Verify your email to continue", unverifiedDesc: "Your account is private and ready to finish setup. Continue the verification steps from your sign-in page.",
     continueVerification: "Continue email verification", recoveryTitle: "Account recovery needed", recoveryText: "We could not safely connect this account to its existing Sufra profile. Please use account recovery to continue. Do not create a second account.",
@@ -126,6 +129,9 @@ const copy = {
     accountState: "حالة الحساب", profileState: "الملف الشخصي", active: "نشط", stopped: "متوقف مؤقتاً", complete: "مكتمل", incomplete: "يحتاج إلى بعض التفاصيل",
     readyTitle: "أنت جاهز للمشاركة", notReadyTitle: "خطوة أخيرة قبل المشاركة", readyDesc: "حسابك جاهز لتجربة سُفرة الأوسع.", reasonEmail: "أكمل التحقق من بريدك الإلكتروني للمتابعة.",
     reasonProfile: "أكمل ملفك الشخصي للمشاركة للمتابعة.", reasonStopped: "هذا الحساب متوقف مؤقتاً. تواصل مع فريق سُفرة للمساعدة في استعادة الوصول.",
+    accessReview: "طلب مراجعة الوصول", accessReviewHelp: "اطلب من فريق سُفرة مراجعة حسابك المتوقف مؤقتاً. لن تتم إعادة تفعيل الحساب تلقائياً.",
+    accessReviewSending: "جارٍ إرسال الطلب…", accessReviewReceived: "تم استلام طلب مراجعة الوصول.",
+    accessReviewError: "تعذر إرسال طلبك. حاول مجدداً.",
     reasonGeneric: "حسابك غير جاهز للمشاركة بعد.", profileLink: "أكمل الملف الشخصي", security: "أمان الحساب", account: "نظرة عامة",
     unverifiedTitle: "تحقق من بريدك الإلكتروني للمتابعة", unverifiedDesc: "حسابك خاص وجاهز لإكمال الإعداد. تابع خطوات التحقق من صفحة تسجيل الدخول.",
     continueVerification: "متابعة التحقق من البريد", recoveryTitle: "الحساب بحاجة إلى استرداد", recoveryText: "لم نتمكن من ربط هذا الحساب بأمان بملف سُفرة الحالي. استخدم استرداد الحساب للمتابعة، ولا تنشئ حساباً آخر.",
@@ -414,6 +420,9 @@ function AccountPage() {
   const [eligibility, setEligibility] = useState<ParticipationEligibility | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [loading, setLoading] = useState(true);
+  const [reviewSending, setReviewSending] = useState(false);
+  const [reviewReceived, setReviewReceived] = useState(false);
+  const [reviewError, setReviewError] = useState("");
   const load = useCallback(() => {
     setLoading(true); setError(null);
     Promise.all([getAccount(), getParticipationEligibility()])
@@ -435,6 +444,19 @@ function AccountPage() {
   if (snapshot.state === "unverified") return <Layout><main className="page-frame account-main"><div className="profile-intro"><span className="eyebrow">{t.accountEyebrow}</span><h1>{t.unverifiedTitle}</h1><p>{t.unverifiedDesc}</p></div><Link href={`/sign-in/verify-email-address?returnTo=${encodeURIComponent("/profile")}`} className="button-primary">{t.continueVerification}</Link></main></Layout>;
   const account = snapshot.account;
   const ready = eligibility.allowed && snapshot.state === "ready";
+  async function submitAccessReview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setReviewSending(true);
+    setReviewError("");
+    try {
+      await requestAccessReview();
+      setReviewReceived(true);
+    } catch {
+      setReviewError(t.accessReviewError);
+    } finally {
+      setReviewSending(false);
+    }
+  }
   return <Layout><main className="page-frame account-main animate-in">
     <div className="page-top"><div><span className="eyebrow">{t.accountEyebrow}</span><h1>{t.accountTitle}</h1><p>{t.accountDesc}</p></div></div>
     <nav className="account-nav" aria-label="Account navigation"><Link href="/account" aria-current="page">{t.account}</Link><Link href="/account/security">{t.security}</Link></nav>
@@ -442,7 +464,15 @@ function AccountPage() {
       <section className="surface-card profile-code"><div><span className="card-label">{t.publicCode}</span><div className="public-code">{account.publicCode}</div><p className="code-caption">{t.codeHint}</p></div><span className="card-label">SUFRA · PRIVATE BY DESIGN</span></section>
       <section className="surface-card"><div className="status-row"><span className="status-name">{t.accountState}</span><span className={`status-badge ${account.accountStatus === "stopped" ? "stopped" : ""}`}>{account.accountStatus === "active" ? t.active : t.stopped}</span></div><div className="status-row"><span className="status-name">{t.profileState}</span><span className={`status-badge ${account.profileComplete ? "" : "pending"}`}>{account.profileComplete ? t.complete : t.incomplete}</span></div></section>
     </div>
-    <section className="readiness-card"><div><h2>{ready ? t.readyTitle : t.notReadyTitle}</h2><p>{ready ? t.readyDesc : accountMessage(snapshot, eligibility, t)}</p>{!ready && eligibility.reason === "profile_incomplete" && <Link href="/profile" className="inline-nav" style={{ color: "#ffda78", display: "inline-block", marginTop: 12 }}>{t.profileLink}</Link>}</div><span className="readiness-mark" aria-hidden="true">{ready ? "✓" : "·"}</span></section>
+    <section className="readiness-card"><div><h2>{ready ? t.readyTitle : t.notReadyTitle}</h2><p>{ready ? t.readyDesc : accountMessage(snapshot, eligibility, t)}</p>{!ready && eligibility.reason === "profile_incomplete" && <Link href="/profile" className="inline-nav" style={{ color: "#ffda78", display: "inline-block", marginTop: 12 }}>{t.profileLink}</Link>}
+      {account.accountStatus === "stopped" && <form onSubmit={submitAccessReview} className="access-review-form">
+        <p>{t.accessReviewHelp}</p>
+        {reviewReceived
+          ? <p role="status">{t.accessReviewReceived}</p>
+          : <button className="form-submit" type="submit" disabled={reviewSending}>{reviewSending ? t.accessReviewSending : t.accessReview}</button>}
+        {reviewError && <p className="form-error" role="alert">{reviewError}</p>}
+      </form>}
+    </div><span className="readiness-mark" aria-hidden="true">{ready ? "✓" : "·"}</span></section>
   </main></Layout>;
 }
 

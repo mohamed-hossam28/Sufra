@@ -129,6 +129,19 @@ export async function ensureAccountForIdentity(
   throw new Error("Could not assign a unique public account code.");
 }
 
+export async function requestAccessReview(
+  pool: Pick<Pool, "query">,
+  accountId: string,
+): Promise<void> {
+  await pool.query(
+    `insert into access_review_requests (account_id)
+     values ($1)
+     on conflict (account_id) where status = 'pending'
+     do update set requested_at = now()`,
+    [accountId],
+  );
+}
+
 export type ParticipationBlockReason =
   | "email_unverified"
   | "account_stopped"

@@ -6,6 +6,7 @@ import {
   AccountRecoveryRequiredError,
   ensureAccountForIdentity,
   participationBlockReason,
+  requestAccessReview,
   toAccountProfile,
   type AccountRow,
 } from "./account-service";
@@ -154,6 +155,40 @@ export function createAccountRouter(dependencies: AccountRouteDependencies) {
       );
       if (!updated.rows[0]) throw new Error("Account profile update returned no row.");
       response.json(publicState(updated.rows[0]));
+    } catch (error) {
+      replyWithError(error, response);
+    }
+  });
+
+  router.post("/access-review", async (request, response) => {
+    try {
+      const userId = dependencies.getUserId(request);
+      if (!userId) {
+        response.status(401).json({ code: "sign_in_required", error: "Sign in to continue." });
+        return;
+      }
+
+      const result = await getVerifiedAccount(dependencies, userId);
+      if (!result) {
+        response.status(403).json({
+          code: "email_unverified",
+          error: "Verify your email before requesting an access review.",
+        });
+        return;
+      }
+      if (result.account.account_status !== "stopped") {
+        response.status(409).json({
+          code: "account_not_paused",
+          error: "An access review is available only for paused accounts.",
+        });
+        return;
+      }
+
+      await requestAccessReview(dependencies.pool, result.account.id);
+      response.status(202).json({
+        received: true,
+        message: "Your access review request has been received.",
+      });
     } catch (error) {
       replyWithError(error, response);
     }

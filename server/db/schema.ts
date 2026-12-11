@@ -48,3 +48,33 @@ export const accounts = pgTable(
     ),
   ],
 );
+
+export const accessReviewRequests = pgTable(
+  "access_review_requests",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    status: text("status").notNull().default("pending"),
+    requestedAt: timestamp("requested_at", {
+      withTimezone: true,
+      mode: "date",
+    })
+      .notNull()
+      .defaultNow(),
+    reviewedAt: timestamp("reviewed_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
+  },
+  (table) => [
+    uniqueIndex("access_review_requests_one_pending_per_account")
+      .on(table.accountId)
+      .where(sql`${table.status} = 'pending'`),
+    check(
+      "access_review_requests_status_check",
+      sql`${table.status} in ('pending', 'reviewed', 'declined')`,
+    ),
+  ],
+);
