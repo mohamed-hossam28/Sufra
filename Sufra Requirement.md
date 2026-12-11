@@ -4,7 +4,7 @@
 
 Sufra helps guests find a place at iftar or collect extra meals, and helps Rahman table organizers find volunteers. Hosts publish offers. Guests request seats or meals from existing offers. Volunteers apply for specific roles. The app uses public account codes and opens private chat when a booking is confirmed.
 
-The five-day release is a working Ramadan demo for real users, with worldwide area search and Arabic and English interfaces. Production will support the same listing types year-round. Guest-authored requests, public comments, SMS verification, and attendance dispute resolution are outside the demo scope.
+Two builders will deliver the full Ramadan demo in two days, with worldwide area search and Arabic and English interfaces. Production will support the same listing types year-round. Guest-authored requests, public comments, SMS verification, and attendance dispute resolution are outside the demo scope.
 
 ## Accounts and permissions
 
@@ -87,15 +87,14 @@ The five-day release is a working Ramadan demo for real users, with worldwide ar
 
 Show published seat capacity, published meal portions, and the number of original Rahman tables for the selected area and date. Exclude hidden or canceled listings. Reposts do not add tables and reservations do not reduce published totals. Listing cards show current availability separately.
 
-## Five-day plan
+## Two-day plan
 
 | Day | Deliverable |
 | --- | --- |
-| 1 | Data model, account flows, public codes, guest profiles, and publishing all three listing types |
-| 2 | Worldwide area search, location options, nearby areas, maps, filters, and distance sorting |
-| 3 | Holds, reservations, volunteer applications, host decisions, quantity counteroffers, cancellations, and chat |
-| 4 | Ratings, account enforcement, reporting, moderation, dashboard, notifications, and Arabic and English verification |
-| 5 | Publish the working demo, verify the main journeys end to end, and record the walkthrough |
+| 1 | Set up Replit, PostgreSQL, and account flows. Build publishing for all three listing types and start the booking and search flows in parallel with the Arabic and English screens. Publish a preview once the app starts reliably. |
+| 2 | Complete search, bookings, volunteer applications, chat and location sharing, notifications, ratings, moderation, and dashboard totals. Run the acceptance checks on the published app and record the walkthrough. |
+
+The early Replit preview can use synthetic data before all features are ready. Open each flow to real users after its access, privacy, and booking checks pass. Have a working report path and an assigned reviewer before real users can book and chat. Completion of the full demo requires all eight acceptance criteria below.
 
 ## Demo acceptance criteria
 

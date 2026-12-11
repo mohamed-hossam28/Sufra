@@ -1,0 +1,68 @@
+# Sufra
+
+Sufra helps people share iftar seats and extra meals and organize volunteers for Rahman tables.
+
+## Language
+
+**Public account code**  
+The stable, unique identifier shown for a Sufra account on posts, requests, and chats.
+
+**Private profile**  
+The account holder’s profile, including their required gender and status. The host can see those two fields while reviewing a request from that account.
+
+**Stopped account**  
+A Sufra account whose participation is suspended. The account holder retains access to read and report their existing chats.
+
+**Reviewer**  
+A moderator who can review reports, dismiss reports, hide reported posts, stop accounts, and reactivate accounts.
+
+**Admin**  
+A moderator who can perform reviewer actions and manage reviewer access.
+
+**Original Rahman table**  
+The organizer’s listing for a public walk-in iftar, with its own public pin, serving window, and any volunteer roles.
+
+**Rahman table repost**  
+A shared link to an original Rahman table. It uses the original table’s schedule, status, location, and volunteer roles.
+
+**Volunteer role**  
+A named job at an original Rahman table with duties, a shift, and its own volunteer slots.
+
+**Approximate area**  
+The neighborhood or locality shown for an iftar seat or extra meal listing in place of its private address.
+
+**Published capacity**  
+The number of seats or meal portions the host offers on a listing, including quantities held or booked.
+
+**Current availability**  
+The seats, meal portions, or volunteer slots still available to request.
+
+**Listing status**  
+The lifecycle or service state of a listing, such as Published, Full, or Canceled.
+
+**Booking status**  
+The state of one participant’s request or booking, such as Pending, Confirmed, or Canceled.
+
+**Capacity hold**  
+The quantity reserved for a pending request until its deadline or an earlier decision releases it or confirms the booking.
+
+**Quantity counteroffer**  
+A host’s offer of fewer seats or meal portions on a pending request. The reduced quantity remains held until the original hold deadline unless the requester acts sooner.
+
+**Booking cutoff**  
+The time after which a seat, meal, or volunteer request can no longer be submitted or confirmed. It is the start of the iftar, pickup window, or volunteer shift.
+
+**Reservation chat**  
+The private conversation between the two participants in one confirmed booking. Its history remains readable and reportable after cancellation or an account stop.
+
+**Shared-location card**  
+The reservation chat card where a host explicitly shares a seat or meal booking’s exact pin and arrival time.
+
+**Qualifying reservation**  
+A confirmed, uncanceled reservation that has reached its rating eligibility time. It counts once toward the account’s enforcement threshold, regardless of quantity.
+
+**Account score**  
+The average of the star ratings an account has received. An account with no received ratings has no score.
+
+**Report snapshot**  
+The evidence attached to a private report, capturing the reported post or relevant chat content as it appeared when reported.
