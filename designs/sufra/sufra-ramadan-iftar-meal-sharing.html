@@ -1,0 +1,1850 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sufra سُفرة — Ramadan Iftar & Meal Sharing</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-ground: #fffdf2;
+      --bg-sidebar: #fff9e9;
+      --bg-surface: #ffffff;
+      --bg-subtle: #f7f1e1;
+      --border-soft: #e8e0d0;
+      --border-strong: #d6cbb5;
+
+      --ink-primary: #403a2e;
+      --ink-secondary: #6b5e4c;
+      --ink-muted: #8c7f6b;
+
+      --amber: #f9b924;
+      --amber-panel: #f8b924;
+      --amber-ink: #3d3a2e;
+      --amber-btn-ink: #443728;
+      --plum: #59314b;
+      --forest: #204c44;
+      --peach: #f6cdb8;
+      --butter: #ffda78;
+
+      --status-pending-bg: #fff3d1;
+      --status-pending-ink: #7a5400;
+      --status-confirmed-bg: #e3f2ed;
+      --status-confirmed-ink: #204c44;
+      --status-counter-bg: #fce6da;
+      --status-counter-ink: #8a3b12;
+      --status-muted-bg: #f0ebe0;
+      --status-muted-ink: #6b5e4c;
+
+      --radius-sm: 10px;
+      --radius-md: 16px;
+      --radius-lg: 24px;
+      --radius-pill: 999px;
+
+      --shadow-card: 0 4px 16px rgba(64, 58, 46, 0.05);
+      --shadow-btn: 0 8px 22px rgba(107, 90, 58, 0.14);
+      --shadow-drawer: -12px 0 36px rgba(64, 58, 46, 0.12);
+
+      --font-en: 'Outfit', system-ui, -apple-system, sans-serif;
+      --font-ar: 'IBM Plex Sans Arabic', system-ui, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: var(--bg-ground);
+      color: var(--ink-primary);
+      font-family: var(--font-en);
+      font-size: 15px;
+      line-height: 1.5;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    html[dir="rtl"] body {
+      font-family: var(--font-ar);
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+      border: none;
+      background: none;
+    }
+
+    .code-ltr {
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-family: var(--font-en);
+      font-weight: 600;
+      letter-spacing: 0.01em;
+    }
+
+    /* App Shell */
+    .app-shell {
+      display: grid;
+      grid-template-columns: 256px 1fr;
+      min-height: 100vh;
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      background: var(--bg-sidebar);
+      border-inline-end: 1px solid var(--border-soft);
+      padding: 28px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      padding: 0 12px 28px;
+    }
+
+    .brand-en {
+      font-family: var(--font-en);
+      font-size: 25px;
+      font-weight: 700;
+      letter-spacing: -0.7px;
+      color: var(--ink-primary);
+    }
+
+    .brand-ar {
+      font-family: var(--font-ar);
+      font-size: 24px;
+      font-weight: 500;
+      color: var(--forest);
+    }
+
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .nav-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      font-size: 15px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      transition: background 180ms ease, color 180ms ease;
+      text-align: start;
+      width: 100%;
+    }
+
+    .nav-item-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .nav-item:hover {
+      background: rgba(249, 185, 36, 0.14);
+      color: var(--ink-primary);
+    }
+
+    .nav-item.active {
+      background: var(--amber);
+      color: var(--amber-btn-ink);
+      font-weight: 600;
+      box-shadow: 0 4px 12px rgba(249, 185, 36, 0.25);
+    }
+
+    .nav-badge {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      border: 1px solid var(--border-soft);
+    }
+
+    .nav-item.active .nav-badge {
+      background: rgba(68, 55, 40, 0.12);
+      border-color: transparent;
+      color: var(--amber-btn-ink);
+    }
+
+    .sidebar-footer {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    .published-summary {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+    }
+
+    .published-summary-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 6px;
+    }
+
+    .published-summary-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-primary);
+    }
+
+    .user-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+    }
+
+    .user-meta {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .user-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--forest);
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .user-name {
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+
+    .user-status {
+      font-size: 12px;
+      color: var(--forest);
+      font-weight: 500;
+    }
+
+    /* Main Column */
+    .main-col {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    /* Top Bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 20px 36px;
+      border-bottom: 1px solid var(--border-soft);
+      background: var(--bg-ground);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .search-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      max-width: 640px;
+      position: relative;
+    }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      background: var(--bg-surface);
+      border: 1.5px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      transition: border-color 160ms ease;
+    }
+
+    .search-box:focus-within {
+      border-color: var(--amber);
+    }
+
+    .search-box input {
+      border: none;
+      outline: none;
+      background: transparent;
+      width: 100%;
+      font-size: 14px;
+      font-weight: 500;
+    }
+
+    .search-suggestions {
+      position: absolute;
+      top: calc(100% + 6px);
+      inset-inline-start: 0;
+      width: 340px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      box-shadow: 0 12px 28px rgba(64, 58, 46, 0.12);
+      padding: 6px;
+      display: none;
+      z-index: 30;
+    }
+
+    .search-suggestions.open {
+      display: block;
+    }
+
+    .suggestion-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      text-align: start;
+    }
+
+    .suggestion-item:hover {
+      background: var(--bg-sidebar);
+    }
+
+    .suggestion-sub {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      border: 1.5px solid var(--border-soft);
+      background: var(--bg-surface);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-primary);
+      white-space: nowrap;
+      transition: background 160ms ease, border-color 160ms ease;
+    }
+
+    .btn-ghost:hover {
+      background: var(--bg-sidebar);
+      border-color: var(--border-strong);
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .lang-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: var(--radius-pill);
+      background: var(--forest);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    .lang-toggle:hover {
+      opacity: 0.92;
+      transform: translateY(-1px);
+    }
+
+    /* Main Content */
+    .content {
+      padding: 28px 36px 48px;
+      flex: 1;
+    }
+
+    .view-section {
+      display: none;
+    }
+
+    .view-section.active {
+      display: block;
+    }
+
+    .page-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 22px;
+    }
+
+    .page-title {
+      font-size: 30px;
+      font-weight: 600;
+      letter-spacing: -0.7px;
+      line-height: 1.2;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .filter-chips {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 16px;
+      border-radius: var(--radius-pill);
+      border: 1.5px solid var(--border-soft);
+      background: var(--bg-surface);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      transition: all 160ms ease;
+    }
+
+    .chip:hover {
+      border-color: var(--border-strong);
+      color: var(--ink-primary);
+    }
+
+    .chip.active {
+      background: var(--ink-primary);
+      border-color: var(--ink-primary);
+      color: #ffffff;
+    }
+
+    .chip-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    .view-toggle {
+      display: inline-flex;
+      background: var(--bg-subtle);
+      padding: 4px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-soft);
+    }
+
+    .view-toggle button {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    .view-toggle button.active {
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      box-shadow: 0 2px 6px rgba(64, 58, 46, 0.08);
+    }
+
+    /* Offer Cards Grid */
+    .offers-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 22px;
+    }
+
+    .offer-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow-card);
+      transition: transform 200ms ease, box-shadow 200ms ease;
+    }
+
+    .offer-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 26px rgba(64, 58, 46, 0.09);
+    }
+
+    .offer-media {
+      position: relative;
+      height: 196px;
+      background: #e7dfcf;
+      overflow: hidden;
+    }
+
+    .offer-media img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 260ms ease;
+    }
+
+    .offer-card:hover .offer-media img {
+      transform: scale(1.02);
+    }
+
+    .type-badge {
+      position: absolute;
+      top: 14px;
+      inset-inline-start: 14px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .type-seats {
+      background: var(--amber-panel);
+      color: var(--amber-ink);
+    }
+
+    .type-meals {
+      background: var(--plum);
+      color: #ffffff;
+    }
+
+    .type-rahman {
+      background: var(--forest);
+      color: #ffffff;
+    }
+
+    .offer-body {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+
+    .offer-title {
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: -0.3px;
+      line-height: 1.3;
+    }
+
+    .offer-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 14px;
+      color: var(--ink-secondary);
+    }
+
+    .meta-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .capacity-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-sidebar);
+      font-size: 13px;
+      font-weight: 600;
+      margin-top: auto;
+    }
+
+    .capacity-avail {
+      color: var(--forest);
+    }
+
+    .capacity-pub {
+      color: var(--ink-muted);
+      font-weight: 500;
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 13px 18px;
+      border-radius: var(--radius-md);
+      background: var(--amber);
+      color: var(--amber-btn-ink);
+      font-size: 15px;
+      font-weight: 600;
+      box-shadow: var(--shadow-btn);
+      transition: transform 160ms ease, filter 160ms ease;
+      text-align: center;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-1px);
+      filter: brightness(0.98);
+    }
+
+    .btn-secondary {
+      padding: 10px 16px;
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      color: var(--ink-primary);
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    /* Map View */
+    .map-container {
+      display: none;
+      background: #efe9d8;
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      height: 500px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .map-container.active {
+      display: block;
+    }
+
+    .map-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(to right, rgba(64, 58, 46, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(64, 58, 46, 0.06) 1px, transparent 1px);
+      background-size: 48px 48px;
+    }
+
+    .map-road {
+      position: absolute;
+      background: rgba(255, 253, 242, 0.85);
+      border-radius: 999px;
+    }
+
+    .map-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 8px 20px rgba(64, 58, 46, 0.18);
+      border: 2px solid #ffffff;
+      transition: transform 160ms ease;
+    }
+
+    .map-pin:hover {
+      transform: translate(-50%, -54%) scale(1.03);
+    }
+
+    /* Requests & Host Inbox View */
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr;
+      gap: 24px;
+    }
+
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      padding: 24px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .panel-title {
+      font-size: 18px;
+      font-weight: 600;
+      margin-bottom: 16px;
+    }
+
+    .req-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .req-card {
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--bg-ground);
+    }
+
+    .req-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    .status-pending { background: var(--status-pending-bg); color: var(--status-pending-ink); }
+    .status-confirmed { background: var(--status-confirmed-bg); color: var(--status-confirmed-ink); }
+    .status-counter { background: var(--status-counter-bg); color: var(--status-counter-ink); }
+    .status-muted { background: var(--status-muted-bg); color: var(--status-muted-ink); }
+
+    .req-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn-sm {
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .btn-sm-amber { background: var(--amber); color: var(--amber-btn-ink); }
+    .btn-sm-forest { background: var(--forest); color: #ffffff; }
+    .btn-sm-outline { border: 1px solid var(--border-strong); background: var(--bg-surface); color: var(--ink-primary); }
+
+    /* Chat View */
+    .chat-layout {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 20px;
+      min-height: 520px;
+    }
+
+    .chat-thread {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+
+    .chat-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--bg-sidebar);
+    }
+
+    .chat-messages {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      flex: 1;
+    }
+
+    .msg {
+      max-width: 72%;
+      padding: 12px 16px;
+      border-radius: 16px;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .msg-in {
+      align-self: flex-start;
+      background: var(--bg-subtle);
+      color: var(--ink-primary);
+    }
+
+    .msg-out {
+      align-self: flex-end;
+      background: var(--forest);
+      color: #ffffff;
+    }
+
+    .address-card {
+      align-self: flex-start;
+      background: #fff9e9;
+      border: 1.5px solid var(--amber);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      max-width: 80%;
+      font-size: 14px;
+    }
+
+    .chat-input-bar {
+      display: flex;
+      gap: 10px;
+      padding: 14px 16px;
+      border-top: 1px solid var(--border-soft);
+      background: var(--bg-ground);
+    }
+
+    .chat-input-bar input {
+      flex: 1;
+      border: 1px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 10px 14px;
+      background: var(--bg-surface);
+      outline: none;
+    }
+
+    /* Publish Form */
+    .publish-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 24px;
+    }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 16px;
+    }
+
+    .form-field label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    .form-field input, .form-field select, .form-field textarea {
+      padding: 11px 14px;
+      border-radius: var(--radius-sm);
+      border: 1.5px solid var(--border-soft);
+      background: var(--bg-surface);
+      font-size: 14px;
+      outline: none;
+    }
+
+    .form-field input:focus, .form-field select:focus {
+      border-color: var(--amber);
+    }
+
+    /* Drawer / Modal */
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(64, 58, 46, 0.35);
+      display: none;
+      justify-content: flex-end;
+      z-index: 50;
+    }
+
+    .drawer-backdrop.open {
+      display: flex;
+    }
+
+    .drawer {
+      width: 440px;
+      max-width: 100%;
+      background: var(--bg-ground);
+      height: 100%;
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      box-shadow: var(--shadow-drawer);
+      overflow-y: auto;
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .qty-stepper {
+      display: inline-flex;
+      align-items: center;
+      gap: 16px;
+      background: var(--bg-surface);
+      border: 1.5px solid var(--border-soft);
+      border-radius: var(--radius-md);
+      padding: 6px 12px;
+    }
+
+    .qty-stepper button {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--bg-subtle);
+      font-size: 18px;
+      font-weight: 600;
+      display: grid;
+      place-items: center;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      inset-inline-end: 24px;
+      background: var(--forest);
+      color: #ffffff;
+      padding: 12px 18px;
+      border-radius: var(--radius-md);
+      font-size: 14px;
+      font-weight: 500;
+      box-shadow: 0 10px 26px rgba(32, 76, 68, 0.28);
+      display: none;
+      z-index: 60;
+    }
+
+    .toast.show {
+      display: block;
+    }
+
+    @media (max-width: 1120px) {
+      .offers-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .split-grid, .publish-grid, .chat-layout {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 820px) {
+      .app-shell {
+        grid-template-columns: 1fr;
+      }
+      .sidebar {
+        display: none;
+      }
+      .topbar, .content {
+        padding-inline: 16px;
+      }
+      .offers-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div>
+        <div class="brand">
+          <span class="brand-en">Sufra</span>
+          <span class="brand-ar">سُفرة</span>
+        </div>
+
+        <nav class="nav-list" aria-label="Main navigation">
+          <button class="nav-item active" data-view="explore">
+            <span class="nav-item-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span data-i18n="nav_explore">Explore</span>
+            </span>
+          </button>
+
+          <button class="nav-item" data-view="requests">
+            <span class="nav-item-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+              <span data-i18n="nav_requests">Requests</span>
+            </span>
+            <span class="nav-badge" id="reqBadge">2</span>
+          </button>
+
+          <button class="nav-item" data-view="chat">
+            <span class="nav-item-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+              <span data-i18n="nav_chat">Messages</span>
+            </span>
+            <span class="nav-badge">1</span>
+          </button>
+
+          <button class="nav-item" data-view="publish">
+            <span class="nav-item-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+              <span data-i18n="nav_publish">Publish offer</span>
+            </span>
+          </button>
+
+          <button class="nav-item" data-view="review">
+            <span class="nav-item-left">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              <span data-i18n="nav_review">Review queue</span>
+            </span>
+            <span class="nav-badge">1</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="published-summary">
+          <div class="published-summary-label" data-i18n="published_totals">Published today</div>
+          <div class="published-summary-row">
+            <span data-i18n="pub_seats">3 seats</span>
+            <span data-i18n="pub_meals">5 meals</span>
+            <span data-i18n="pub_tables">1 table</span>
+          </div>
+        </div>
+
+        <div class="user-pill">
+          <div class="user-meta">
+            <div class="user-avatar">K</div>
+            <div>
+              <div class="user-name code-ltr">#4821</div>
+              <div class="user-status" data-i18n="verified_guest">Verified</div>
+            </div>
+          </div>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--forest)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="main-col">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="search-group">
+          <div class="search-box">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+            <input type="text" id="areaInput" value="Nasr City, Cairo, Egypt" aria-label="Search area" autocomplete="off">
+          </div>
+
+          <div class="search-suggestions" id="areaSuggestions">
+            <button class="suggestion-item" data-area-en="Nasr City, Cairo, Egypt" data-area-ar="مدينة نصر، القاهرة، مصر">
+              <span data-i18n="area_nasr">Nasr City</span>
+              <span class="suggestion-sub" data-i18n="city_cairo">Cairo, Egypt</span>
+            </button>
+            <button class="suggestion-item" data-area-en="Moqattam, Cairo, Egypt" data-area-ar="المقطم، القاهرة، مصر">
+              <span data-i18n="area_moqattam">Moqattam</span>
+              <span class="suggestion-sub" data-i18n="city_cairo">Cairo, Egypt</span>
+            </button>
+            <button class="suggestion-item" data-area-en="Heliopolis, Cairo, Egypt" data-area-ar="مصر الجديدة، القاهرة، مصر">
+              <span data-i18n="area_helio">Heliopolis</span>
+              <span class="suggestion-sub" data-i18n="city_cairo">Cairo, Egypt</span>
+            </button>
+          </div>
+
+          <button class="btn-ghost" id="locBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+            <span data-i18n="use_location">Use my location</span>
+          </button>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="btn-ghost" id="dateBtn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            <span data-i18n="date_today">14 Ramadan</span>
+          </button>
+
+          <button class="lang-toggle" id="langToggle" aria-label="Switch language">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+            <span id="langLabel">العربية</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content -->
+      <main class="content">
+        <!-- 1. EXPLORE VIEW -->
+        <section class="view-section active" id="view-explore">
+          <div class="page-header">
+            <h1 class="page-title" id="exploreHeading" data-i18n="explore_title">Iftar offers near Nasr City</h1>
+          </div>
+
+          <div class="controls-row">
+            <div class="filter-chips" role="tablist">
+              <button class="chip active" data-filter="all" data-i18n="filter_all">All offers</button>
+              <button class="chip" data-filter="seats">
+                <span class="chip-dot" style="background: var(--amber-panel);"></span>
+                <span data-i18n="type_seats">Iftar seats</span>
+              </button>
+              <button class="chip" data-filter="meals">
+                <span class="chip-dot" style="background: var(--plum);"></span>
+                <span data-i18n="type_meals">Extra meals</span>
+              </button>
+              <button class="chip" data-filter="rahman">
+                <span class="chip-dot" style="background: var(--forest);"></span>
+                <span data-i18n="type_rahman">Rahman tables</span>
+              </button>
+            </div>
+
+            <div class="view-toggle">
+              <button class="active" id="listModeBtn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                <span data-i18n="view_list">List</span>
+              </button>
+              <button id="mapModeBtn">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+                <span data-i18n="view_map">Map</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- List Grid -->
+          <div class="offers-grid" id="offersGrid">
+            <!-- Card 1: Iftar Seats -->
+            <article class="offer-card" data-type="seats">
+              <div class="offer-media">
+                <img src="https://tryjuice.ai/api/photos/6399b3e0-10b5-4a61-a94b-927629ac1b99/0.jpg" data-img="2" alt="Woman holding a cream platter heaped with dates and small serving dishes in a warmly lit room">
+                <span class="type-badge type-seats">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                  <span data-i18n="type_seats">Iftar seats</span>
+                </span>
+              </div>
+              <div class="offer-body">
+                <h2 class="offer-title" data-i18n="card1_title">Family Iftar in Moqattam</h2>
+                <div class="offer-meta">
+                  <div class="meta-line">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                    <span data-i18n="card1_area">Moqattam · Approx. area</span>
+                  </div>
+                  <div class="meta-line">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <span data-i18n="card1_time">6:05 PM · Families & solo</span>
+                  </div>
+                </div>
+                <div class="capacity-row">
+                  <span class="capacity-avail" id="seatsAvailLabel" data-i18n="card1_avail">2 of 3 seats left</span>
+                  <span class="capacity-pub" data-i18n="card1_pub">3 published</span>
+                </div>
+                <button class="btn-primary open-detail" data-offer="seats" data-i18n="act_request_seats">Request seats</button>
+              </div>
+            </article>
+
+            <!-- Card 2: Extra Meals -->
+            <article class="offer-card" data-type="meals">
+              <div class="offer-media">
+                <img src="https://tryjuice.ai/api/photos/6399b3e0-10b5-4a61-a94b-927629ac1b99/1.jpg" data-img="3" alt="Overhead view of hands spooning orange saffron rice onto a brass platter of grilled meats">
+                <span class="type-badge type-meals">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/></svg>
+                  <span data-i18n="type_meals">Extra meals</span>
+                </span>
+              </div>
+              <div class="offer-body">
+                <h2 class="offer-title" data-i18n="card2_title">Al-Reef Grill Extra Meals</h2>
+                <div class="offer-meta">
+                  <div class="meta-line">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                    <span data-i18n="card2_area">Nasr City · Pickup</span>
+                  </div>
+                  <div class="meta-line">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <span data-i18n="card2_time">5:30 – 6:15 PM · Nut-free</span>
+                  </div>
+                </div>
+                <div class="capacity-row">
+                  <span class="capacity-avail" id="mealsAvailLabel" data-i18n="card2_avail">5 of 5 portions left</span>
+                  <span class="capacity-pub" data-i18n="card2_pub">5 published</span>
+                </div>
+                <button class="btn-primary open-detail" data-offer="meals" data-i18n="act_request_meals">Request meals</button>
+              </div>
+            </article>
+
+            <!-- Card 3: Rahman Table -->
+            <article class="offer-card" data-type="rahman">
+              <div class="offer-media">
+                <img src="https://tryjuice.ai/api/photos/6399b3e0-10b5-4a61-a94b-927629ac1b99/2.jpg" data-img="4" alt="Two volunteers ladling warm food from a large metal pot at an outdoor Rahman table">
+                <span class="type-badge type-rahman">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                  <span data-i18n="type_rahman">Rahman table</span>
+                </span>
+              </div>
+              <div class="offer-body">
+                <h2 class="offer-title" data-i18n="card3_title">Al-Noor Mosque Table</h2>
+                <div class="offer-meta">
+                  <div class="meta-line">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                    <span data-i18n="card3_area">Abbas El-Akkad · Exact pin</span>
+                  </div>
+                  <div class="meta-line">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    <span data-i18n="card3_time">6:05 PM · Walk-in open</span>
+                  </div>
+                </div>
+                <div class="capacity-row">
+                  <span class="capacity-avail" data-i18n="card3_avail">2 setup shifts left</span>
+                  <span class="capacity-pub" data-i18n="card3_pub">1 table</span>
+                </div>
+                <button class="btn-primary open-detail" data-offer="rahman" data-i18n="act_volunteer">Apply to volunteer</button>
+              </div>
+            </article>
+          </div>
+
+          <!-- Map View -->
+          <div class="map-container" id="mapContainer">
+            <div class="map-grid"></div>
+            <div class="map-road" style="top: 42%; left: -5%; width: 110%; height: 14px; transform: rotate(-6deg);"></div>
+            <div class="map-road" style="top: -5%; left: 54%; width: 14px; height: 110%; transform: rotate(12deg);"></div>
+
+            <button class="map-pin type-seats open-detail" data-offer="seats" style="top: 66%; left: 32%;">
+              <span data-i18n="pin_seats">Moqattam · 2 seats</span>
+            </button>
+            <button class="map-pin type-meals open-detail" data-offer="meals" style="top: 34%; left: 58%;">
+              <span data-i18n="pin_meals">Nasr City · 5 meals</span>
+            </button>
+            <button class="map-pin type-rahman open-detail" data-offer="rahman" style="top: 48%; left: 72%;">
+              <span data-i18n="pin_rahman">Al-Noor Table · Exact pin</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- 2. REQUESTS & HOST INBOX VIEW -->
+        <section class="view-section" id="view-requests">
+          <div class="page-header">
+            <h1 class="page-title" data-i18n="requests_title">Requests & bookings</h1>
+          </div>
+
+          <div class="split-grid">
+            <div class="panel">
+              <h2 class="panel-title" data-i18n="my_requests">My requests</h2>
+              <div class="req-list" id="guestReqList">
+                <div class="req-card">
+                  <div class="req-top">
+                    <strong data-i18n="card1_title">Family Iftar in Moqattam</strong>
+                    <span class="status-pill status-confirmed" data-i18n="st_confirmed">Confirmed</span>
+                  </div>
+                  <div style="font-size: 13px; color: var(--ink-secondary);" data-i18n="req1_meta">1 seat · Host #2104 · 6:05 PM</div>
+                  <div class="req-actions">
+                    <button class="btn-sm btn-sm-forest" id="openChatFromReq" data-i18n="act_open_chat">Open private chat</button>
+                  </div>
+                </div>
+
+                <div class="req-card" id="counterCard">
+                  <div class="req-top">
+                    <strong data-i18n="card2_title">Al-Reef Grill Extra Meals</strong>
+                    <span class="status-pill status-counter" data-i18n="st_counter">Counteroffer</span>
+                  </div>
+                  <div style="font-size: 13px; color: var(--ink-secondary);" data-i18n="req2_meta">Requested 3 → Offered 2 portions · Expires 5:15 PM</div>
+                  <div class="req-actions">
+                    <button class="btn-sm btn-sm-amber" id="acceptCounterBtn" data-i18n="act_accept">Accept 2</button>
+                    <button class="btn-sm btn-sm-outline" id="declineCounterBtn" data-i18n="act_decline">Decline</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel">
+              <h2 class="panel-title" data-i18n="host_inbox">Host inbox</h2>
+              <div class="req-list">
+                <div class="req-card" id="hostInboxCard">
+                  <div class="req-top">
+                    <span><strong class="code-ltr">#4821</strong> · <span data-i18n="verified_guest">Verified</span></span>
+                    <span class="status-pill status-pending" id="hostInboxStatus" data-i18n="st_pending">Pending</span>
+                  </div>
+                  <div style="font-size: 13px; color: var(--ink-secondary);" data-i18n="host_req_meta">Requested 1 seat · Family Iftar in Moqattam</div>
+                  <div class="req-actions" id="hostInboxActions">
+                    <button class="btn-sm btn-sm-forest" id="hostAcceptBtn" data-i18n="act_accept">Accept</button>
+                    <button class="btn-sm btn-sm-outline" id="hostFewerBtn" data-i18n="act_offer_fewer">Offer fewer</button>
+                    <button class="btn-sm btn-sm-outline" id="hostDeclineBtn" data-i18n="act_decline">Decline</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. CHAT & FOLLOW-UP VIEW -->
+        <section class="view-section" id="view-chat">
+          <div class="page-header">
+            <h1 class="page-title" data-i18n="chat_title">Private messages</h1>
+          </div>
+
+          <div class="chat-layout">
+            <div class="panel" style="padding: 14px;">
+              <div class="req-card" style="background: var(--bg-sidebar); border-color: var(--amber);">
+                <div class="req-top">
+                  <strong class="code-ltr">#2104</strong>
+                  <span class="status-pill status-confirmed" data-i18n="st_confirmed">Confirmed</span>
+                </div>
+                <div style="font-size: 13px; color: var(--ink-secondary);" data-i18n="card1_title">Family Iftar in Moqattam</div>
+              </div>
+            </div>
+
+            <div class="chat-thread">
+              <div class="chat-header">
+                <div>
+                  <strong class="code-ltr">#2104</strong> · <span style="font-size: 13px; color: var(--ink-secondary);" data-i18n="card1_title">Family Iftar in Moqattam</span>
+                </div>
+                <div class="req-actions">
+                  <button class="btn-sm btn-sm-amber" id="shareAddressBtn" data-i18n="act_share_addr">Share address</button>
+                  <button class="btn-sm btn-sm-outline" id="reportChatBtn" data-i18n="act_report">Report</button>
+                </div>
+              </div>
+
+              <div class="chat-messages" id="chatMessages">
+                <div class="msg msg-in" data-i18n="chat_m1">Ahlan #4821! Your seat is confirmed for 6:05 PM.</div>
+                <div class="msg msg-out" data-i18n="chat_m2">Thank you so much! I will be on time.</div>
+              </div>
+
+              <form class="chat-input-bar" id="chatForm">
+                <input type="text" id="chatInput" placeholder="Write a message..." data-i18n-placeholder="chat_ph">
+                <button type="submit" class="btn-sm btn-sm-forest" data-i18n="act_send">Send</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. PUBLISH OFFER VIEW -->
+        <section class="view-section" id="view-publish">
+          <div class="page-header">
+            <h1 class="page-title" data-i18n="publish_title">Publish an offer</h1>
+          </div>
+
+          <div class="publish-grid">
+            <div class="panel">
+              <div class="filter-chips" style="margin-bottom: 20px;">
+                <button class="chip active" data-pubtype="seats" data-i18n="type_seats">Iftar seats</button>
+                <button class="chip" data-pubtype="meals" data-i18n="type_meals">Extra meals</button>
+                <button class="chip" data-pubtype="rahman" data-i18n="type_rahman">Rahman table</button>
+              </div>
+
+              <div class="form-field">
+                <label data-i18n="lbl_title">Offer title</label>
+                <input type="text" id="pubTitleInput" value="Family Iftar in Moqattam">
+              </div>
+              <div class="form-field">
+                <label data-i18n="lbl_area">Approximate area</label>
+                <input type="text" id="pubAreaInput" value="Moqattam, Cairo">
+              </div>
+              <div class="form-field">
+                <label data-i18n="lbl_qty">Total seats / portions</label>
+                <input type="number" id="pubQtyInput" value="3" min="1" max="50">
+              </div>
+
+              <button class="btn-primary" id="publishSubmitBtn" data-i18n="act_publish">Publish offer</button>
+            </div>
+
+            <div class="panel">
+              <div class="panel-title" data-i18n="guest_preview">Guest preview</div>
+              <div class="offer-card" style="box-shadow: none;">
+                <div class="offer-body">
+                  <span class="status-pill status-confirmed" style="align-self: flex-start;" data-i18n="type_seats">Iftar seats</span>
+                  <h3 class="offer-title" id="previewTitle">Family Iftar in Moqattam</h3>
+                  <div class="offer-meta">
+                    <span id="previewArea">Moqattam, Cairo</span>
+                    <span id="previewQty">3 seats available</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. REVIEW QUEUE VIEW -->
+        <section class="view-section" id="view-review">
+          <div class="page-header">
+            <h1 class="page-title" data-i18n="review_title">Reports & review queue</h1>
+          </div>
+
+          <div class="panel">
+            <div class="req-card" id="reviewCard">
+              <div class="req-top">
+                <strong data-i18n="rep_item">Reported listing · Extra meals #882</strong>
+                <span class="status-pill status-pending" id="reviewStatus" data-i18n="st_open">Open</span>
+              </div>
+              <div style="font-size: 13px; color: var(--ink-secondary);" data-i18n="rep_reason">Reason: Pickup window passed · Reporter identity hidden</div>
+              <div class="req-actions">
+                <button class="btn-sm btn-sm-outline" data-rev="dismiss" data-i18n="act_dismiss">Dismiss</button>
+                <button class="btn-sm btn-sm-amber" data-rev="hide" data-i18n="act_hide">Hide listing</button>
+                <button class="btn-sm btn-sm-forest" data-rev="reactivate" data-i18n="act_reactivate">Reactivate</button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Offer Details Drawer -->
+  <div class="drawer-backdrop" id="detailDrawer">
+    <div class="drawer" role="dialog" aria-modal="true">
+      <div class="drawer-header">
+        <span class="type-badge type-seats" id="drawerBadge" style="position: static;">Iftar seats</span>
+        <button class="btn-secondary" id="closeDrawerBtn" aria-label="Close">✕</button>
+      </div>
+
+      <h2 class="offer-title" id="drawerTitle" style="font-size: 24px;">Family Iftar in Moqattam</h2>
+      <div class="offer-meta" id="drawerMeta"></div>
+
+      <div class="capacity-row">
+        <span class="capacity-avail" id="drawerAvail">2 of 3 seats left</span>
+        <span class="capacity-pub" id="drawerPub">3 published</span>
+      </div>
+
+      <div style="display: flex; align-items: center; justify-content: space-between;">
+        <span style="font-weight: 600;" data-i18n="select_qty">Select quantity</span>
+        <div class="qty-stepper">
+          <button id="qtyMinus">−</button>
+          <strong id="qtyVal">1</strong>
+          <button id="qtyPlus">+</button>
+        </div>
+      </div>
+
+      <button class="btn-primary" id="submitRequestBtn" data-i18n="act_confirm_req">Send request</button>
+      <button class="btn-ghost" id="reportOfferBtn" style="justify-content: center;" data-i18n="act_report">Report listing</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const state = {
+      lang: 'en',
+      view: 'explore',
+      filter: 'all',
+      areaEn: 'Nasr City, Cairo, Egypt',
+      areaAr: 'مدينة نصر، القاهرة، مصر',
+      seatsAvail: 2,
+      mealsAvail: 5,
+      activeOffer: 'seats',
+      qty: 1,
+      addressShared: false
+    };
+
+    const i18n = {
+      en: {
+        nav_explore: 'Explore',
+        nav_requests: 'Requests',
+        nav_chat: 'Messages',
+        nav_publish: 'Publish offer',
+        nav_review: 'Review queue',
+        published_totals: 'Published today',
+        pub_seats: '3 seats',
+        pub_meals: '5 meals',
+        pub_tables: '1 table',
+        verified_guest: 'Verified',
+        area_nasr: 'Nasr City',
+        area_moqattam: 'Moqattam',
+        area_helio: 'Heliopolis',
+        city_cairo: 'Cairo, Egypt',
+        use_location: 'Use my location',
+        date_today: '14 Ramadan',
+        explore_title: 'Iftar offers near Nasr City',
+        filter_all: 'All offers',
+        type_seats: 'Iftar seats',
+        type_meals: 'Extra meals',
+        type_rahman: 'Rahman table',
+        view_list: 'List',
+        view_map: 'Map',
+        card1_title: 'Family Iftar in Moqattam',
+        card1_area: 'Moqattam · Approx. area',
+        card1_time: '6:05 PM · Families & solo',
+        card1_pub: '3 published',
+        card2_title: 'Al-Reef Grill Extra Meals',
+        card2_area: 'Nasr City · Pickup',
+        card2_time: '5:30 – 6:15 PM · Nut-free',
+        card2_pub: '5 published',
+        card3_title: 'Al-Noor Mosque Table',
+        card3_area: 'Abbas El-Akkad · Exact pin',
+        card3_time: '6:05 PM · Walk-in open',
+        card3_avail: '2 setup shifts left',
+        card3_pub: '1 table',
+        act_request_seats: 'Request seats',
+        act_request_meals: 'Request meals',
+        act_volunteer: 'Apply to volunteer',
+        pin_seats: 'Moqattam · 2 seats',
+        pin_meals: 'Nasr City · 5 meals',
+        pin_rahman: 'Al-Noor Table · Exact pin',
+        requests_title: 'Requests & bookings',
+        my_requests: 'My requests',
+        host_inbox: 'Host inbox',
+        st_confirmed: 'Confirmed',
+        st_counter: 'Counteroffer',
+        st_pending: 'Pending',
+        st_open: 'Open',
+        req1_meta: '1 seat · Host #2104 · 6:05 PM',
+        req2_meta: 'Requested 3 → Offered 2 portions · Expires 5:15 PM',
+        host_req_meta: 'Requested 1 seat · Family Iftar in Moqattam',
+        act_open_chat: 'Open private chat',
+        act_accept: 'Accept',
+        act_decline: 'Decline',
+        act_offer_fewer: 'Offer fewer',
+        chat_title: 'Private messages',
+        act_share_addr: 'Share address',
+        act_report: 'Report',
+        chat_m1: 'Ahlan #4821! Your seat is confirmed for 6:05 PM.',
+        chat_m2: 'Thank you so much! I will be on time.',
+        chat_ph: 'Write a message...',
+        act_send: 'Send',
+        publish_title: 'Publish an offer',
+        lbl_title: 'Offer title',
+        lbl_area: 'Approximate area',
+        lbl_qty: 'Total seats / portions',
+        act_publish: 'Publish offer',
+        guest_preview: 'Guest preview',
+        review_title: 'Reports & review queue',
+        rep_item: 'Reported listing · Extra meals #882',
+        rep_reason: 'Reason: Pickup window passed · Reporter identity hidden',
+        act_dismiss: 'Dismiss',
+        act_hide: 'Hide listing',
+        act_reactivate: 'Reactivate',
+        select_qty: 'Select quantity',
+        act_confirm_req: 'Send request'
+      },
+      ar: {
+        nav_explore: 'استكشف',
+        nav_requests: 'الطلبات',
+        nav_chat: 'الرسائل',
+        nav_publish: 'انشر عرضاً',
+        nav_review: 'مراجعة البلاغات',
+        published_totals: 'المنشور اليوم',
+        pub_seats: '٣ مقاعد',
+        pub_meals: '٥ وجبات',
+        pub_tables: '١ مائدة',
+        verified_guest: 'حساب موثّق',
+        area_nasr: 'مدينة نصر',
+        area_moqattam: 'المقطم',
+        area_helio: 'مصر الجديدة',
+        city_cairo: 'القاهرة، مصر',
+        use_location: 'استخدم موقعي',
+        date_today: '١٤ رمضان',
+        explore_title: 'عروض الإفطار قرب مدينة نصر',
+        filter_all: 'كل العروض',
+        type_seats: 'مقاعد إفطار',
+        type_meals: 'وجبات إضافية',
+        type_rahman: 'مائدة رحمن',
+        view_list: 'قائمة',
+        view_map: 'خريطة',
+        card1_title: 'إفطار عائلي في المقطم',
+        card1_area: 'المقطم · منطقة تقريبية',
+        card1_time: '٦:٠٥ م · عائلات وأفراد',
+        card1_pub: '٣ منشورة',
+        card2_title: 'وجبات إضافية من مشويات الريف',
+        card2_area: 'مدينة نصر · استلام',
+        card2_time: '٥:٣٠ – ٦:١٥ م · خالية من المكسرات',
+        card2_pub: '٥ منشورة',
+        card3_title: 'مائدة مسجد النور',
+        card3_area: 'عباس العقاد · موقع دقيق',
+        card3_time: '٦:٠٥ م · استقبال مباشر',
+        card3_avail: 'متبقي ورديتا تجهيز',
+        card3_pub: '١ مائدة',
+        act_request_seats: 'اطلب مقاعد',
+        act_request_meals: 'اطلب وجبات',
+        act_volunteer: 'تقدّم للتطوع',
+        pin_seats: 'المقطم · مقعدان',
+        pin_meals: 'مدينة نصر · ٥ وجبات',
+        pin_rahman: 'مائدة النور · موقع دقيق',
+        requests_title: 'الطلبات والحجوزات',
+        my_requests: 'طلباتي',
+        host_inbox: 'صندوق المضيف',
+        st_confirmed: 'مؤكّد',
+        st_counter: 'عرض بديل',
+        st_pending: 'قيد الانتظار',
+        st_open: 'مفتوح',
+        req1_meta: 'مقعد واحد · المضيف #2104 · ٦:٠٥ م',
+        req2_meta: 'طلبت ٣ ← عُرضت وجبتان · ينتهي ٥:١٥ م',
+        host_req_meta: 'طلب مقعداً واحداً · إفطار عائلي في المقطم',
+        act_open_chat: 'افتح المحادثة الخاصة',
+        act_accept: 'قبول',
+        act_decline: 'رفض',
+        act_offer_fewer: 'عرض عدد أقل',
+        chat_title: 'المحادثات الخاصة',
+        act_share_addr: 'مشاركة العنوان',
+        act_report: 'إبلاغ',
+        chat_m1: 'أهلاً #4821! تم تأكيد مقعدك للساعة ٦:٠٥ مساءً.',
+        chat_m2: 'شكراً جزيلاً، سأصل في الموعد.',
+        chat_ph: 'اكتب رسالة...',
+        act_send: 'إرسال',
+        publish_title: 'انشر عرضاً جديداً',
+        lbl_title: 'عنوان العرض',
+        lbl_area: 'المنطقة التقريبية',
+        lbl_qty: 'إجمالي المقاعد / الوجبات',
+        act_publish: 'نشر العرض',
+        guest_preview: 'معاينة الضيف',
+        review_title: 'البلاغات والمراجعة',
+        rep_item: 'عرض مُبلّغ عنه · وجبات إضافية #882',
+        rep_reason: 'السبب: انتهى وقت الاستلام · هوية المُبلّغ مخفية',
+        act_dismiss: 'تجاهل',
+        act_hide: 'إخفاء العرض',
+        act_reactivate: 'إعادة التفعيل',
+        select_qty: 'اختر العدد',
+        act_confirm_req: 'إرسال الطلب'
+      }
+    };
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 2600);
+    }
+
+    function updateAvailabilityLabels() {
+      const isAr = state.lang === 'ar';
+      document.getElementById('seatsAvailLabel').textContent = isAr
+        ? `متبقي ${state.seatsAvail} من ٣ مقاعد`
+        : `${state.seatsAvail} of 3 seats left`;
+      document.getElementById('mealsAvailLabel').textContent = isAr
+        ? `متبقي ${state.mealsAvail} من ٥ وجبات`
+        : `${state.mealsAvail} of 5 portions left`;
+    }
+
+    function applyLanguage() {
+      const isAr = state.lang === 'ar';
+      document.documentElement.lang = isAr ? 'ar' : 'en';
+      document.documentElement.dir = isAr ? 'rtl' : 'ltr';
+      document.getElementById('langLabel').textContent = isAr ? 'English' : 'العربية';
+      document.getElementById('areaInput').value = isAr ? state.areaAr : state.areaEn;
+
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (i18n[state.lang][key]) el.textContent = i18n[state.lang][key];
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (i18n[state.lang][key]) el.placeholder = i18n[state.lang][key];
+      });
+      updateAvailabilityLabels();
+    }
+
+    // Navigation switching
+    function switchView(view) {
+      state.view = view;
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.view === view);
+      });
+      document.querySelectorAll('.view-section').forEach(sec => {
+        sec.classList.toggle('active', sec.id === `view-${view}`);
+      });
+    }
+
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => switchView(btn.dataset.view));
+    });
+
+    // Language toggle (preserves view, area, filters)
+    document.getElementById('langToggle').addEventListener('click', () => {
+      state.lang = state.lang === 'en' ? 'ar' : 'en';
+      applyLanguage();
+    });
+
+    // Area search suggestions
+    const areaInput = document.getElementById('areaInput');
+    const suggestions = document.getElementById('areaSuggestions');
+    areaInput.addEventListener('focus', () => suggestions.classList.add('open'));
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.search-group')) suggestions.classList.remove('open');
+    });
+    suggestions.querySelectorAll('.suggestion-item').forEach(item => {
+      item.addEventListener('click', () => {
+        state.areaEn = item.dataset.areaEn;
+        state.areaAr = item.dataset.areaAr;
+        areaInput.value = state.lang === 'ar' ? state.areaAr : state.areaEn;
+        suggestions.classList.remove('open');
+      });
+    });
+
+    document.getElementById('locBtn').addEventListener('click', () => {
+      state.areaEn = 'Nasr City, Cairo, Egypt';
+      state.areaAr = 'مدينة نصر، القاهرة، مصر';
+      areaInput.value = state.lang === 'ar' ? state.areaAr : state.areaEn;
+      showToast(state.lang === 'ar' ? 'تم تحديث الموقع إلى مدينة نصر' : 'Location set to Nasr City, Cairo');
+    });
+
+    // Category filter chips
+    document.querySelectorAll('.filter-chips [data-filter]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        state.filter = chip.dataset.filter;
+        document.querySelectorAll('.filter-chips [data-filter]').forEach(c => c.classList.remove('active'));
+        chip.classList.add('active');
+        document.querySelectorAll('.offer-card[data-type]').forEach(card => {
+          card.style.display = (state.filter === 'all' || card.dataset.type === state.filter) ? 'flex' : 'none';
+        });
+      });
+    });
+
+    // List / Map toggle
+    document.getElementById('listModeBtn').addEventListener('click', () => {
+      document.getElementById('listModeBtn').classList.add('active');
+      document.getElementById('mapModeBtn').classList.remove('active');
+      document.getElementById('offersGrid').style.display = 'grid';
+      document.getElementById('mapContainer').classList.remove('active');
+    });
+    document.getElementById('mapModeBtn').addEventListener('click', () => {
+      document.getElementById('mapModeBtn').classList.add('active');
+      document.getElementById('listModeBtn').classList.remove('active');
+      document.getElementById('offersGrid').style.display = 'none';
+      document.getElementById('mapContainer').classList.add('active');
+    });
+
+    // Offer Details Drawer
+    const drawer = document.getElementById('detailDrawer');
+    document.querySelectorAll('.open-detail').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.activeOffer = btn.dataset.offer;
+        state.qty = 1;
+        document.getElementById('qtyVal').textContent = '1';
+        const isAr = state.lang === 'ar';
+        const badge = document.getElementById('drawerBadge');
+        badge.className = 'type-badge ' + (state.activeOffer === 'seats' ? 'type-seats' : state.activeOffer === 'meals' ? 'type-meals' : 'type-rahman');
+        badge.textContent = i18n[state.lang]['type_' + state.activeOffer];
+
+        if (state.activeOffer === 'seats') {
+          document.getElementById('drawerTitle').textContent = i18n[state.lang].card1_title;
+          document.getElementById('drawerMeta').textContent = `${i18n[state.lang].card1_area} · ${i18n[state.lang].card1_time}`;
+          document.getElementById('drawerAvail').textContent = document.getElementById('seatsAvailLabel').textContent;
+          document.getElementById('drawerPub').textContent = i18n[state.lang].card1_pub;
+        } else if (state.activeOffer === 'meals') {
+          document.getElementById('drawerTitle').textContent = i18n[state.lang].card2_title;
+          document.getElementById('drawerMeta').textContent = `${i18n[state.lang].card2_area} · ${i18n[state.lang].card2_time}`;
+          document.getElementById('drawerAvail').textContent = document.getElementById('mealsAvailLabel').textContent;
+          document.getElementById('drawerPub').textContent = i18n[state.lang].card2_pub;
+        } else {
+          document.getElementById('drawerTitle').textContent = i18n[state.lang].card3_title;
+          document.getElementById('drawerMeta').textContent = `${i18n[state.lang].card3_area} · ${i18n[state.lang].card3_time}`;
+          document.getElementById('drawerAvail').textContent = i18n[state.lang].card3_avail;
+          document.getElementById('drawerPub').textContent = i18n[state.lang].card3_pub;
+        }
+        drawer.classList.add('open');
+      });
+    });
+
+    document.getElementById('closeDrawerBtn').addEventListener('click', () => drawer.classList.remove('open'));
+    drawer.addEventListener('click', (e) => { if (e.target === drawer) drawer.classList.remove('open'); });
+
+    document.getElementById('qtyMinus').addEventListener('click', () => {
+      if (state.qty > 1) { state.qty--; document.getElementById('qtyVal').textContent = state.qty; }
+    });
+    document.getElementById('qtyPlus').addEventListener('click', () => {
+      if (state.qty < 3) { state.qty++; document.getElementById('qtyVal').textContent = state.qty; }
+    });
+
+    document.getElementById('submitRequestBtn').addEventListener('click', () => {
+      if (state.activeOffer === 'seats' && state.seatsAvail > 0) {
+        state.seatsAvail = Math.max(0, state.seatsAvail - state.qty);
+      } else if (state.activeOffer === 'meals' && state.mealsAvail > 0) {
+        state.mealsAvail = Math.max(0, state.mealsAvail - state.qty);
+      }
+      updateAvailabilityLabels();
+      drawer.classList.remove('open');
+      showToast(state.lang === 'ar' ? 'تم إرسال طلبك بنجاح' : 'Request sent — published totals unchanged');
+    });
+
+    // Requests & Chat interactions
+    document.getElementById('openChatFromReq').addEventListener('click', () => switchView('chat'));
+    document.getElementById('acceptCounterBtn').addEventListener('click', () => {
+      document.getElementById('counterCard').querySelector('.status-pill').className = 'status-pill status-confirmed';
+      document.getElementById('counterCard').querySelector('.status-pill').textContent = i18n[state.lang].st_confirmed;
+      showToast(state.lang === 'ar' ? 'تم قبول العرض البديل' : 'Counteroffer accepted');
+    });
+    document.getElementById('hostAcceptBtn').addEventListener('click', () => {
+      document.getElementById('hostInboxStatus').className = 'status-pill status-confirmed';
+      document.getElementById('hostInboxStatus').textContent = i18n[state.lang].st_confirmed;
+      showToast(state.lang === 'ar' ? 'تم قبول طلب #4821' : 'Accepted #4821 — private chat unlocked');
+    });
+
+    document.getElementById('shareAddressBtn').addEventListener('click', () => {
+      if (state.addressShared) return;
+      state.addressShared = true;
+      const box = document.createElement('div');
+      box.className = 'address-card';
+      box.innerHTML = state.lang === 'ar'
+        ? '<strong>العنوان المشترك:</strong> شارع ٩، الهضبة الوسطى، المقطم، عمارة ١٤ الدور الثالث'
+        : '<strong>Shared address:</strong> 14 Street 9, Middle Plateau, Moqattam, Apt 3';
+      document.getElementById('chatMessages').appendChild(box);
+      showToast(state.lang === 'ar' ? 'تمت مشاركة العنوان داخل المحادثة' : 'Address shared in private chat');
+    });
+
+    document.getElementById('chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      if (!input.value.trim()) return;
+      const msg = document.createElement('div');
+      msg.className = 'msg msg-out';
+      msg.textContent = input.value.trim();
+      document.getElementById('chatMessages').appendChild(msg);
+      input.value = '';
+    });
+
+    // Publish live preview
+    document.getElementById('pubTitleInput').addEventListener('input', (e) => {
+      document.getElementById('previewTitle').textContent = e.target.value;
+    });
+    document.getElementById('pubAreaInput').addEventListener('input', (e) => {
+      document.getElementById('previewArea').textContent = e.target.value;
+    });
+    document.getElementById('pubQtyInput').addEventListener('input', (e) => {
+      document.getElementById('previewQty').textContent = `${e.target.value} available`;
+    });
+    document.getElementById('publishSubmitBtn').addEventListener('click', () => {
+      showToast(state.lang === 'ar' ? 'تم نشر العرض بنجاح' : 'Offer published');
+      switchView('explore');
+    });
+
+    // Review queue actions
+    document.querySelectorAll('[data-rev]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById('reviewStatus').className = 'status-pill status-confirmed';
+        document.getElementById('reviewStatus').textContent = btn.textContent;
+        showToast(state.lang === 'ar' ? 'تم تحديث حالة البلاغ' : 'Review action applied');
+      });
+    });
+
+    document.getElementById('reportOfferBtn').addEventListener('click', () => {
+      drawer.classList.remove('open');
+      showToast(state.lang === 'ar' ? 'تم إرسال البلاغ بسرية' : 'Report submitted privately');
+    });
+    document.getElementById('reportChatBtn').addEventListener('click', () => {
+      showToast(state.lang === 'ar' ? 'تم إرسال البلاغ بسرية' : 'Report submitted privately');
+    });
+  </script>
+</body>
+</html>

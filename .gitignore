@@ -1,0 +1,14 @@
+# Local environment files
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Node.js dependencies and generated output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Local logs
+*.log
