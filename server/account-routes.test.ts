@@ -27,6 +27,7 @@ function account(overrides: Partial<AccountRow> = {}): AccountRow {
 
 class TestPool {
   row: AccountRow | null = null;
+  insertCount = 0;
 
   async query<T>(query: string, values: unknown[] = []): Promise<{ rows: T[] }> {
     const normalized = query.trim().toLowerCase();
@@ -37,6 +38,7 @@ class TestPool {
       return { rows: (this.row?.verified_email_key === values[0] ? [this.row] : []) as T[] };
     }
     if (normalized.startsWith("insert into accounts")) {
+      this.insertCount += 1;
       if (this.row) return { rows: [] };
       this.row = account({
         clerk_user_id: String(values[0]),
@@ -137,6 +139,30 @@ test("does not create an account before the primary email is verified", async ()
   assert.equal(pool.row, null);
 });
 
+test("keeps one Sufra public code when the same Clerk identity returns", async () => {
+  const pool = new TestPool();
+  const app = await startTestApp(pool, {
+    clerkUserId: "linked-user",
+    primaryEmail: testEmail,
+    emailVerified: true,
+  });
+  servers.push(app.server);
+
+  const first = await fetch(`${app.url}/api/account/me`, {
+    headers: { "x-test-user": "linked-user" },
+  });
+  const firstBody = await first.json();
+  const second = await fetch(`${app.url}/api/account/me`, {
+    headers: { "x-test-user": "linked-user" },
+  });
+  const secondBody = await second.json();
+
+  assert.equal(first.status, 200);
+  assert.equal(second.status, 200);
+  assert.equal(firstBody.account.publicCode, secondBody.account.publicCode);
+  assert.equal(pool.insertCount, 1);
+});
+
 test("requires recovery when a distinct Clerk identity claims an existing email", async () => {
   const pool = new TestPool();
   pool.row = account({ account_status: "stopped" });
@@ -153,6 +179,7 @@ test("requires recovery when a distinct Clerk identity claims an existing email"
   const body = await response.json();
   assert.equal(response.status, 409);
   assert.equal(body.code, "account_recovery_required");
+  assert.equal(pool.insertCount, 0);
   assert.equal(pool.row?.account_status, "stopped");
   assert.equal(pool.row?.public_code, "#746281");
 });

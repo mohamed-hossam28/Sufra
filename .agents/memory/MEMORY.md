@@ -1,2 +1,4 @@
 - [Verified email identity keys](auth-identity.md) — Keep the keyed email association stable; rotating its secret requires a planned account re-key.
 - [Signup destination](signup-destination.md) — Post-signup profile completion should land on the account overview at `/account`.
+- [Google-first password setup](google-first-password-setup.md) — Google starts at overview; first email-link sign-in must require password setup in Security.
+- [Password minimum](password-minimum.md) — Keep signup and account-security password creation at the same 8-character minimum.

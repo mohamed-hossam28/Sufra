@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState, createContext, useContext } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { ClerkProvider, SignIn, SignUp, Show, useClerk, useUser } from "@clerk/react";
+import { ClerkProvider, HandleSSOCallback, SignUp, Show, useClerk, useUser } from "@clerk/react";
 import { publishableKeyFromHost } from "@clerk/react/internal";
 import { enUS, arSA } from "@clerk/localizations";
 import { shadcn } from "@clerk/themes";
 import { Router as WouterRouter, Route, Switch, Redirect, Link, useLocation } from "wouter";
+import { SignInFlow } from "./components/SignInFlow";
 import {
   genders,
   profileStatuses,
@@ -12,8 +13,11 @@ import {
 import {
   clearReturnTo,
   getReturnTo,
+  isPasswordSetupAuthPath,
   rememberReturnTo,
   resolveAuthDestination,
+  resolvePasswordSetupDestination,
+  resolvePasswordSetupReturn,
   resolveSignUpDestination,
   safeReturnTo,
 } from "./lib/return-to";
@@ -30,6 +34,14 @@ type Language = "en" | "ar";
 const LanguageContext = createContext<{ language: Language; setLanguage: (language: Language) => void }>({
   language: "en",
   setLanguage: () => undefined,
+});
+const PASSWORD_SETUP_PENDING_KEY = "sufra.passwordSetupPending";
+const PasswordSetupContext = createContext<{
+  required: boolean;
+  setRequired: (required: boolean) => void;
+}>({
+  required: false,
+  setRequired: () => undefined,
 });
 
 const copy = {
@@ -69,10 +81,17 @@ const copy = {
     continueVerification: "Continue email verification", recoveryTitle: "Account recovery needed", recoveryText: "We could not safely connect this account to its existing Sufra profile. Please use account recovery to continue. Do not create a second account.",
     recoveryAction: "Open account recovery", securityTitle: "Account security", securityDesc: "Strengthen access to your Sufra account without creating a second identity.",
     googleFirst: "This account currently uses Google to sign in.", addPassword: "Add a password", passwordLabel: "New password",
-    confirmPasswordLabel: "Confirm new password", passwordHelp: "Use at least 8 characters. This password will be added to the same Clerk identity.",
+    confirmPasswordLabel: "Confirm new password", passwordHelp: "Use at least 15 characters. This password will be added to the same Clerk identity.",
     passwordMismatch: "Those passwords do not match.", passwordError: "We couldn’t add the password. Check the requirements and try again.",
     passwordSaved: "Password added to your account.", passwordEnabled: "A password is enabled for this account.", savePassword: "Save password",
     savingPassword: "Saving password…", backAccount: "Back to account", securityLink: "Manage sign-in methods",
+    continue: "Continue", emailLabel: "Email address", signInPassword: "Sign in", useAnotherEmail: "Use a different email",
+    continueGoogle: "Continue with Google", authOr: "or", emailLinkSent: "Check your email for a secure sign-in link.",
+    emailLinkInstructions: "After verifying, add a password in Account security before continuing.",
+    emailLinkUnavailable: "This account cannot use an email link. Sign in with Google, then add a password in Account security.",
+    authError: "We couldn’t sign you in. Please try again.", checkingEmailLink: "Checking your email link…",
+    emailLinkExpired: "That sign-in link is expired or invalid. Request a new one.", retrySignIn: "Return to sign in",
+    noAccount: "New to Sufra?", signUpAction: "Create an account",
     statusStudent: "Student", statusWorker: "Working", statusOther: "Other", somethingWrong: "Something went wrong",
     recoveryHint: "Your existing account needs recovery before you can continue.", backHome: "Return home",
   },
@@ -112,10 +131,17 @@ const copy = {
     continueVerification: "متابعة التحقق من البريد", recoveryTitle: "الحساب بحاجة إلى استرداد", recoveryText: "لم نتمكن من ربط هذا الحساب بأمان بملف سُفرة الحالي. استخدم استرداد الحساب للمتابعة، ولا تنشئ حساباً آخر.",
     recoveryAction: "بدء استرداد الحساب", securityTitle: "أمان الحساب", securityDesc: "عزّز حماية حساب سُفرة من دون إنشاء هوية ثانية.",
     googleFirst: "يُستخدم Google حالياً لتسجيل الدخول إلى هذا الحساب.", addPassword: "أضف كلمة مرور", passwordLabel: "كلمة المرور الجديدة",
-    confirmPasswordLabel: "تأكيد كلمة المرور الجديدة", passwordHelp: "استخدم ٨ أحرف على الأقل. ستُضاف كلمة المرور إلى هوية Clerk نفسها.",
+    confirmPasswordLabel: "تأكيد كلمة المرور الجديدة", passwordHelp: "استخدم ١٥ حرفاً على الأقل. ستُضاف كلمة المرور إلى هوية Clerk نفسها.",
     passwordMismatch: "كلمتا المرور غير متطابقتين.", passwordError: "تعذرت إضافة كلمة المرور. تحقق من المتطلبات وحاول مجدداً.",
     passwordSaved: "تمت إضافة كلمة المرور إلى حسابك.", passwordEnabled: "كلمة المرور مفعّلة لهذا الحساب.", savePassword: "حفظ كلمة المرور",
     savingPassword: "جارٍ حفظ كلمة المرور…", backAccount: "العودة إلى الحساب", securityLink: "إدارة طرق تسجيل الدخول",
+    continue: "متابعة", emailLabel: "البريد الإلكتروني", signInPassword: "تسجيل الدخول", useAnotherEmail: "استخدم بريداً آخر",
+    continueGoogle: "المتابعة باستخدام Google", authOr: "أو", emailLinkSent: "تحقق من بريدك لفتح رابط تسجيل الدخول الآمن.",
+    emailLinkInstructions: "بعد التحقق، أضف كلمة مرور من أمان الحساب قبل المتابعة.",
+    emailLinkUnavailable: "لا يمكن لهذا الحساب استخدام رابط البريد. سجّل الدخول عبر Google ثم أضف كلمة مرور من أمان الحساب.",
+    authError: "تعذر تسجيل الدخول. حاول مرة أخرى.", checkingEmailLink: "جارٍ التحقق من رابط البريد…",
+    emailLinkExpired: "انتهت صلاحية رابط الدخول أو أنه غير صالح. اطلب رابطاً جديداً.", retrySignIn: "العودة لتسجيل الدخول",
+    noAccount: "جديد في سُفرة؟", signUpAction: "أنشئ حساباً",
     statusStudent: "طالب / طالبة", statusWorker: "أعمل", statusOther: "أخرى", somethingWrong: "حدث خطأ ما",
     recoveryHint: "يحتاج حسابك الحالي إلى الاسترداد قبل المتابعة.", backHome: "العودة للرئيسية",
   },
@@ -217,22 +243,33 @@ function AuthAside() {
 
 function AuthPage({ mode }: { mode: "sign-in" | "sign-up" }) {
   const t = useCopy();
+  const { setRequired: setPasswordSetupRequired } = useContext(PasswordSetupContext);
   const signInPage = mode === "sign-in";
   const query = new URLSearchParams(window.location.search);
   const authPath = stripBase(window.location.pathname).replace(/\/$/, "");
   const isAuthRoot = authPath === "/sign-in" || authPath === "/sign-up";
+  const isPasswordSetupFlow = signInPage && isPasswordSetupAuthPath(authPath);
   const candidate = signInPage
     ? query.get("returnTo") ?? (isAuthRoot ? query.get("redirect_url") : null)
     : null;
   const { destination, shouldRemember } = signInPage
-    ? resolveAuthDestination(
-      candidate,
-      isAuthRoot,
-      window.localStorage,
-      window.location.origin,
-    )
+    ? isPasswordSetupFlow
+      ? resolvePasswordSetupDestination(
+        candidate ?? query.get("redirect_url"),
+        window.localStorage,
+        window.location.origin,
+      )
+      : resolveAuthDestination(
+        candidate,
+        isAuthRoot,
+        window.localStorage,
+        window.location.origin,
+      )
     : resolveSignUpDestination();
   const completionUrl = `${basePath}/auth/complete?returnTo=${encodeURIComponent(destination)}`;
+  const absoluteCompletionUrl = `${window.location.origin}${completionUrl}`;
+  const securityUrl = `${window.location.origin}${basePath}/auth/complete?returnTo=${encodeURIComponent("/account/security")}`;
+  const googleCallbackUrl = `${window.location.origin}${basePath}/sign-in/sso-callback`;
   useEffect(() => {
     if (shouldRemember) {
       rememberReturnTo(window.localStorage, destination, window.location.origin);
@@ -247,7 +284,30 @@ function AuthPage({ mode }: { mode: "sign-in" | "sign-up" }) {
         <p className="auth-subtitle">{signInPage ? t.signInDescription : t.signUpDescription}</p>
         <div className="clerk-wrap">
           {signInPage
-            ? <SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up?returnTo=${encodeURIComponent(destination)}`} forceRedirectUrl={completionUrl} fallbackRedirectUrl={completionUrl} />
+            ? <SignInFlow
+              copy={{
+                google: t.continueGoogle,
+                or: t.authOr,
+                emailLabel: t.emailLabel,
+                continue: t.continue,
+                passwordLabel: t.passwordLabel,
+                signIn: t.signInPassword,
+                useAnotherEmail: t.useAnotherEmail,
+                linkSent: t.emailLinkSent,
+                linkInstructions: t.emailLinkInstructions,
+                unsupportedLink: t.emailLinkUnavailable,
+                genericError: t.authError,
+                checkingLink: t.checkingEmailLink,
+                expiredLink: t.emailLinkExpired,
+                retry: t.retrySignIn,
+                noAccount: t.noAccount,
+                signUp: t.signUpAction,
+              }}
+              completionUrl={absoluteCompletionUrl}
+              securityUrl={securityUrl}
+              googleCallbackUrl={googleCallbackUrl}
+              onPasswordSetupRequired={setPasswordSetupRequired}
+            />
             : <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in?returnTo=${encodeURIComponent(destination)}`} forceRedirectUrl={completionUrl} fallbackRedirectUrl={completionUrl} />}
         </div>
       </div>
@@ -389,6 +449,7 @@ function AccountPage() {
 function SecurityPage() {
   const t = useCopy();
   const { user, isLoaded } = useUser();
+  const { required: passwordSetupRequired, setRequired: setPasswordSetupRequired } = useContext(PasswordSetupContext);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [saving, setSaving] = useState(false);
@@ -402,35 +463,81 @@ function SecurityPage() {
     if (password !== confirmPassword) { setError(t.passwordMismatch); return; }
     if (!user) { setError(t.passwordError); return; }
     setSaving(true);
+    rememberReturnTo(window.localStorage, "/account/security", window.location.origin);
     try {
       await user.updatePassword({ newPassword: password });
+      clearReturnTo(window.localStorage);
+      setPasswordSetupRequired(false);
       setSaved(true); setMessage(t.passwordSaved); setPassword(""); setConfirmPassword("");
     } catch { setError(t.passwordError); } finally { setSaving(false); }
   }
   return <Layout><main className="page-frame account-main animate-in">
     <div className="page-top"><div><span className="eyebrow">{t.accountEyebrow}</span><h1>{t.securityTitle}</h1><p>{t.securityDesc}</p></div></div>
-    <nav className="account-nav" aria-label="Account navigation"><Link href="/account">{t.account}</Link><Link href="/account/security" aria-current="page">{t.security}</Link></nav>
+      <nav className="account-nav" aria-label="Account navigation">{!passwordSetupRequired && <Link href="/account">{t.account}</Link>}<Link href="/account/security" aria-current="page">{t.security}</Link></nav>
     <section className="surface-card security-card">
       <h2>{t.securityTitle}</h2><p>{t.googleFirst}</p>
       {passwordEnabled || saved ? <div className="notice-recovery" role="status">{saved ? t.passwordSaved : t.passwordEnabled}</div> : <form onSubmit={submit}>
         {message && <div className="notice-recovery" role="status">{message}</div>}
         {error && <div className="form-error" role="alert">{error}</div>}
-        <div className="field-stack"><label htmlFor="new-password">{t.passwordLabel}</label><input id="new-password" className="text-input" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} /><span className="field-help">{t.passwordHelp}</span></div>
-        <div className="field-stack"><label htmlFor="confirm-password">{t.confirmPasswordLabel}</label><input id="confirm-password" className="text-input" type="password" autoComplete="new-password" minLength={8} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></div>
-        <button className="form-submit" type="submit" disabled={saving || password.length < 8 || confirmPassword.length < 8}>{saving ? t.savingPassword : t.addPassword}</button>
+        <div className="field-stack"><label htmlFor="new-password">{t.passwordLabel}</label><input id="new-password" className="text-input" type="password" autoComplete="new-password" minLength={15} required value={password} onChange={(event) => setPassword(event.target.value)} /><span className="field-help">{t.passwordHelp}</span></div>
+        <div className="field-stack"><label htmlFor="confirm-password">{t.confirmPasswordLabel}</label><input id="confirm-password" className="text-input" type="password" autoComplete="new-password" minLength={15} required value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></div>
+        <button className="form-submit" type="submit" disabled={saving || password.length < 15 || confirmPassword.length < 15}>{saving ? t.savingPassword : t.addPassword}</button>
       </form>}
-      <p><Link className="inline-nav" href="/account">{t.backAccount}</Link></p>
+      {!passwordSetupRequired && <p><Link className="inline-nav" href="/account">{t.backAccount}</Link></p>}
     </section>
+  </main></Layout>;
+}
+
+function PasswordSetupGate({ children }: { children: ReactNode }) {
+  const { user, isLoaded } = useUser();
+  const { required, setRequired } = useContext(PasswordSetupContext);
+  const [path] = useLocation();
+
+  useEffect(() => {
+    if (isLoaded && user?.passwordEnabled && required) setRequired(false);
+  }, [isLoaded, required, setRequired, user?.passwordEnabled]);
+
+  if (!required) return <>{children}</>;
+  if (!isLoaded) return <SkeletonPage />;
+  if (user && !user.passwordEnabled && path !== "/account/security") {
+    return <Redirect to="/account/security" />;
+  }
+  return <>{children}</>;
+}
+
+function SsoCallbackPage() {
+  const t = useCopy();
+  const [, navigate] = useLocation();
+  const completionUrl = `${window.location.origin}${basePath}/auth/complete?returnTo=${encodeURIComponent("/account")}`;
+  return <Layout><main className="page-frame profile-layout">
+    <div className="surface-card"><p>{t.loading}</p>
+      <HandleSSOCallback
+        navigateToApp={({ decorateUrl }) => {
+          const url = decorateUrl(completionUrl);
+          if (/^https?:\/\//.test(url)) window.location.href = url;
+          else navigate(stripBase(url));
+        }}
+        navigateToSignIn={() => navigate("/sign-in")}
+        navigateToSignUp={() => navigate("/sign-up")}
+      />
+    </div>
   </main></Layout>;
 }
 
 function AfterAuthRedirect() {
   const [, navigate] = useLocation();
+  const { user, isLoaded } = useUser();
   const [error, setError] = useState<unknown>(null);
   const t = useCopy();
   useEffect(() => {
+    if (!isLoaded || !user) return;
     const destination = getReturnTo(
       new URLSearchParams(window.location.search).get("returnTo"),
+      window.localStorage,
+      window.location.origin,
+    );
+    const pendingDestination = getReturnTo(
+      null,
       window.localStorage,
       window.location.origin,
     );
@@ -441,10 +548,14 @@ function AfterAuthRedirect() {
         navigate(`/profile?returnTo=${encodeURIComponent(destination)}`);
       } else {
         clearReturnTo(window.localStorage);
-        navigate(destination);
+        navigate(resolvePasswordSetupReturn(
+          destination,
+          Boolean(user.passwordEnabled),
+          pendingDestination,
+        ));
       }
     }).catch(setError);
-  }, [navigate]);
+  }, [navigate, isLoaded, user?.id, user?.passwordEnabled]);
   if (error instanceof ApiError && error.code === "account_recovery_required") return <Layout><main className="page-frame profile-layout"><RecoveryNotice /></main></Layout>;
   if (error) return <Layout><main className="page-frame profile-layout"><ErrorPanel message={t.somethingWrong} retry={() => window.location.reload()} /></main></Layout>;
   return <SkeletonPage />;
@@ -535,11 +646,13 @@ function ClerkProviderWithRoutes({ language }: { language: Language }) {
     routerPush={(to) => setLocation(stripBase(to))}
     routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
   >
+    <PasswordSetupGate>
     <Switch>
       <Route path="/">
         <Show when="signed-in"><AfterAuthRedirect /></Show>
         <Show when="signed-out"><HomePage /></Show>
       </Route>
+      <Route path="/sign-in/sso-callback"><SsoCallbackPage /></Route>
       <Route path="/sign-in/*?">
         <Show when="signed-in"><SignedInRedirect /></Show>
         <Show when="signed-out"><AuthPage mode="sign-in" /></Show>
@@ -563,18 +676,39 @@ function ClerkProviderWithRoutes({ language }: { language: Language }) {
       </Route>
       <Route><Layout><main className="page-frame profile-layout"><h1>404</h1><p>Page not found.</p><Link href="/" className="inline-nav">{copy.en.backHome}</Link></main></Layout></Route>
     </Switch>
+    </PasswordSetupGate>
   </ClerkProvider>;
 }
 
 export default function App() {
   const [language, setLanguage] = useState<Language>(() => (navigator.language || "").toLowerCase().startsWith("ar") ? "ar" : "en");
+  const [passwordSetupRequired, setPasswordSetupRequiredState] = useState(
+    () => {
+      const linkRequiresPasswordSetup =
+        new URLSearchParams(window.location.search).get("passwordSetup") === "1";
+      const required = linkRequiresPasswordSetup ||
+        window.localStorage.getItem(PASSWORD_SETUP_PENDING_KEY) === "true";
+      if (linkRequiresPasswordSetup) {
+        window.localStorage.setItem(PASSWORD_SETUP_PENDING_KEY, "true");
+        rememberReturnTo(window.localStorage, "/account/security", window.location.origin);
+      }
+      return required;
+    },
+  );
+  const setPasswordSetupRequired = useCallback((required: boolean) => {
+    setPasswordSetupRequiredState(required);
+    if (required) window.localStorage.setItem(PASSWORD_SETUP_PENDING_KEY, "true");
+    else window.localStorage.removeItem(PASSWORD_SETUP_PENDING_KEY);
+  }, []);
   useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
   }, [language]);
   return <LanguageContext.Provider value={{ language, setLanguage }}>
-    <WouterRouter base={basePath}>
-      <ClerkProviderWithRoutes language={language} />
-    </WouterRouter>
+    <PasswordSetupContext.Provider value={{ required: passwordSetupRequired, setRequired: setPasswordSetupRequired }}>
+      <WouterRouter base={basePath}>
+        <ClerkProviderWithRoutes language={language} />
+      </WouterRouter>
+    </PasswordSetupContext.Provider>
   </LanguageContext.Provider>;
 }

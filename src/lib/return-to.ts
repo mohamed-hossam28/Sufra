@@ -103,6 +103,47 @@ export function resolveAuthDestination(
   };
 }
 
+export function isPasswordSetupAuthPath(pathname: string): boolean {
+  const path = pathname.split(/[?#]/, 1)[0].replace(/\/$/, "");
+  return /^\/sign-in\/(?:forgot-password|verify[^/]*|factor-one|email-link)(?:\/|$)/.test(path);
+}
+
+export function resolvePasswordSetupDestination(
+  candidate: string | null | undefined,
+  storage: ReturnToStorage,
+  origin: string,
+  now = Date.now(),
+): { destination: string; shouldRemember: boolean } {
+  const requested = candidate ? safeReturnTo(candidate, origin) : null;
+  const destination = !requested || requested === "/account"
+    ? "/account/security"
+    : requested;
+  return resolveAuthDestination(
+    destination,
+    false,
+    storage,
+    origin,
+    now,
+  );
+}
+
+export function resolvePasswordSetupReturn(
+  destination: string,
+  passwordEnabled: boolean,
+  pendingDestination?: string,
+): string {
+  const path = destination.split(/[?#]/, 1)[0];
+  const pendingPath = pendingDestination?.split(/[?#]/, 1)[0];
+  const setupIsPending = pendingPath === "/account/security";
+  const resolved = !passwordEnabled && setupIsPending && path === "/account" && pendingDestination
+    ? pendingDestination
+    : destination;
+  const resolvedPath = resolved.split(/[?#]/, 1)[0];
+  return resolvedPath === "/account/security" && passwordEnabled
+    ? "/account"
+    : resolved;
+}
+
 export function resolveSignUpDestination(): {
   destination: string;
   shouldRemember: boolean;

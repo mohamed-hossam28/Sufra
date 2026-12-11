@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { chooseEmailSignInMethod } from "../src/lib/email-sign-in";
 import {
   clearReturnTo,
   getReturnTo,
+  isPasswordSetupAuthPath,
   rememberReturnTo,
   resolveAuthDestination,
+  resolvePasswordSetupDestination,
+  resolvePasswordSetupReturn,
   resolveSignUpDestination,
   safeReturnTo,
   type ReturnToStorage,
@@ -27,6 +31,12 @@ class MemoryStorage implements ReturnToStorage {
 }
 
 const origin = "https://sufra.example";
+
+test("uses passwords only for password-enabled sign-in methods", () => {
+  assert.equal(chooseEmailSignInMethod(["password", "email_link"]), "password");
+  assert.equal(chooseEmailSignInMethod(["email_link"]), "email_link");
+  assert.equal(chooseEmailSignInMethod(["oauth_google"]), "unavailable");
+});
 
 test("accepts same-origin return paths and rejects external destinations", () => {
   assert.equal(safeReturnTo("/account/security?tab=password#methods", origin), "/account/security?tab=password#methods");
@@ -78,6 +88,45 @@ test("sign-up returns to the account overview regardless of its incoming return 
     destination: "/account",
     shouldRemember: true,
   });
+});
+
+test("email verification and password recovery return passwordless users to security", () => {
+  const storage = new MemoryStorage();
+  const recovery = resolvePasswordSetupDestination(null, storage, origin, 100);
+
+  assert.deepEqual(recovery, {
+    destination: "/account/security",
+    shouldRemember: true,
+  });
+  assert.equal(
+    resolvePasswordSetupDestination("/account", storage, origin, 100).destination,
+    "/account/security",
+  );
+  assert.equal(
+    resolvePasswordSetupDestination("/profile", storage, origin, 100).destination,
+    "/profile",
+  );
+  assert.equal(isPasswordSetupAuthPath("/sign-in/verify-email-address"), true);
+  assert.equal(isPasswordSetupAuthPath("/sign-in/factor-one"), true);
+  assert.equal(isPasswordSetupAuthPath("/sign-in/forgot-password"), true);
+  assert.equal(isPasswordSetupAuthPath("/sign-in/sso-callback"), false);
+  assert.equal(
+    resolvePasswordSetupReturn("/account/security", false),
+    "/account/security",
+  );
+  assert.equal(
+    resolvePasswordSetupReturn("/account/security", true),
+    "/account",
+  );
+  assert.equal(
+    resolvePasswordSetupReturn("/account", false, "/account/security"),
+    "/account/security",
+  );
+  assert.equal(
+    resolvePasswordSetupReturn("/account", true, "/account/security"),
+    "/account",
+  );
+  assert.equal(resolvePasswordSetupReturn("/profile", false), "/profile");
 });
 
 test("uses an explicit safe return path instead of a stored destination", () => {

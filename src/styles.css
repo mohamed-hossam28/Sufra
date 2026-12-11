@@ -264,6 +264,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .auth-title { margin: 0 0 8px; font-size: 32px; letter-spacing: -.04em; }
 .auth-subtitle { color: var(--ink-secondary); margin: 0 0 28px; }
 .clerk-wrap { display: flex; justify-content: center; }
+.sign-in-flow { width: 100%; }
+.auth-google-button { width: 100%; min-height: 50px; margin-bottom: 16px; }
+.google-mark { color: #4285f4; font-size: 19px; font-weight: 800; }
+.auth-divider { display: flex; align-items: center; gap: 12px; color: var(--ink-muted); font-size: 13px; margin: 4px 0 16px; }
+.auth-divider::before, .auth-divider::after { content: ""; height: 1px; flex: 1; background: var(--border-soft); }
+.auth-text-button { display: block; width: 100%; border: 0; background: transparent; color: var(--forest); font: inherit; font-weight: 700; text-decoration: underline; padding: 12px 4px; cursor: pointer; }
+.auth-text-button:disabled { opacity: .62; cursor: wait; }
+.auth-signup-link { text-align: center; color: var(--ink-secondary); font-size: 14px; margin: 22px 0 0; }
+.auth-signup-link a { color: var(--forest); font-weight: 700; }
 .account-main { padding: 45px 0 80px; }
 .page-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
 .page-top h1 { font-size: clamp(34px, 5vw, 52px); letter-spacing: -.055em; line-height: 1; margin: 10px 0; font-weight: 600; }
