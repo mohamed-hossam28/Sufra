@@ -1,0 +1,99 @@
+import express from "express";
+import { clerkMiddleware, getAuth } from "@clerk/express";
+import { publishableKeyFromHost } from "@clerk/shared/keys";
+import { createServer } from "node:http";
+import { resolve } from "node:path";
+import { createServer as createViteServer } from "vite";
+import {
+  CLERK_PROXY_PATH,
+  clerkProxyMiddleware,
+  getClerkProxyHost,
+} from "./middlewares/clerkProxyMiddleware";
+import { createAccountRouter, getClerkIdentity } from "./account-routes";
+import { pool } from "./db";
+
+const app = express();
+const httpServer = createServer(app);
+
+app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
+app.use(express.json({ limit: "32kb" }));
+app.use(
+  clerkMiddleware((request) => ({
+    publishableKey: publishableKeyFromHost(
+      getClerkProxyHost(request) ?? "",
+      process.env.CLERK_PUBLISHABLE_KEY,
+    ),
+  })),
+);
+
+app.get("/api/health", async (_request, response) => {
+  try {
+    await pool.query("select 1");
+    response.json({ status: "ok", database: "connected" });
+  } catch {
+    response.status(503).json({ status: "unavailable", database: "disconnected" });
+  }
+});
+
+const accountRouter = createAccountRouter({
+  pool,
+  sessionSecret: process.env.SESSION_SECRET,
+  getUserId: (request) => getAuth(request).userId,
+  getIdentity: getClerkIdentity,
+});
+app.use("/api/account", accountRouter);
+
+app.use("/api", (_request, response) => {
+  response.status(404).json({ code: "not_found", error: "API route not found." });
+});
+
+if (process.env.NODE_ENV === "production") {
+  const publicDir = resolve(process.cwd(), "dist/public");
+  app.use(express.static(publicDir));
+  app.get(/.*/, (_request, response) => {
+    response.sendFile(resolve(publicDir, "index.html"));
+  });
+} else {
+  const vite = await createViteServer({
+    configFile: resolve(process.cwd(), "vite.config.ts"),
+    server: {
+      middlewareMode: { server: httpServer },
+      allowedHosts: true,
+    },
+    appType: "custom",
+  });
+  app.use(vite.middlewares);
+  app.use(async (request, response, next) => {
+    if (!request.accepts("html")) return next();
+    try {
+      const template = await vite.transformIndexHtml(
+        request.originalUrl,
+        await import("node:fs/promises").then(({ readFile }) =>
+          readFile(resolve(process.cwd(), "index.html"), "utf-8"),
+        ),
+      );
+      response.status(200).type("html").send(template);
+    } catch (error) {
+      vite.ssrFixStacktrace(error as Error);
+      next(error);
+    }
+  });
+}
+
+app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
+  console.error("Request failed", error instanceof Error ? error.message : "unknown error");
+  response.status(500).json({ code: "internal_error", error: "The request could not be completed." });
+});
+
+const port = Number(process.env.PORT || 5000);
+httpServer.listen(port, "0.0.0.0", () => {
+  console.log(`Sufra listening on port ${port}`);
+});
+
+for (const signal of ["SIGTERM", "SIGINT"] as const) {
+  process.on(signal, () => {
+    httpServer.close(() => {
+      void pool.end().finally(() => process.exit(0));
+    });
+  });
+}

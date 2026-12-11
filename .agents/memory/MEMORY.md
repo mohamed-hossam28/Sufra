@@ -1,0 +1,1 @@
+- [Verified email identity keys](auth-identity.md) — Keep the keyed email association stable; rotating its secret requires a planned account re-key.
