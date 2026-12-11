@@ -9,6 +9,14 @@ import {
   genders,
   profileStatuses,
 } from "./lib/account";
+import {
+  clearReturnTo,
+  getReturnTo,
+  rememberReturnTo,
+  resolveAuthDestination,
+  resolveSignUpDestination,
+  safeReturnTo,
+} from "./lib/return-to";
 import type {
   AccountSnapshot,
   Gender,
@@ -124,17 +132,6 @@ function stripBase(path: string): string {
     : path;
 }
 
-function safeReturnTo(candidate: string | null | undefined, fallback = "/account") {
-  if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//") || candidate.startsWith("/\\")) return fallback;
-  try {
-    const parsed = new URL(candidate, window.location.origin);
-    if (parsed.origin !== window.location.origin || parsed.pathname.startsWith("//")) return fallback;
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-  } catch {
-    return fallback;
-  }
-}
-
 function useCopy() {
   const { language } = useContext(LanguageContext);
   return copy[language];
@@ -222,8 +219,25 @@ function AuthPage({ mode }: { mode: "sign-in" | "sign-up" }) {
   const t = useCopy();
   const signInPage = mode === "sign-in";
   const query = new URLSearchParams(window.location.search);
-  const destination = safeReturnTo(query.get("returnTo") || query.get("redirect_url"), "/account");
+  const authPath = stripBase(window.location.pathname).replace(/\/$/, "");
+  const isAuthRoot = authPath === "/sign-in" || authPath === "/sign-up";
+  const candidate = signInPage
+    ? query.get("returnTo") ?? (isAuthRoot ? query.get("redirect_url") : null)
+    : null;
+  const { destination, shouldRemember } = signInPage
+    ? resolveAuthDestination(
+      candidate,
+      isAuthRoot,
+      window.localStorage,
+      window.location.origin,
+    )
+    : resolveSignUpDestination();
   const completionUrl = `${basePath}/auth/complete?returnTo=${encodeURIComponent(destination)}`;
+  useEffect(() => {
+    if (shouldRemember) {
+      rememberReturnTo(window.localStorage, destination, window.location.origin);
+    }
+  }, [destination, shouldRemember]);
   return <Layout><main className="auth-layout">
     <AuthAside />
     <section className="auth-main">
@@ -272,7 +286,11 @@ function ProfilePage() {
   const [profileStatus, setProfileStatus] = useState<ProfileStatus | "">("");
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const destination = safeReturnTo(new URLSearchParams(window.location.search).get("returnTo"), "/account");
+  const destination = getReturnTo(
+    new URLSearchParams(window.location.search).get("returnTo"),
+    window.localStorage,
+    window.location.origin,
+  );
 
   const load = useCallback(() => {
     setLoading(true); setError(null);
@@ -300,6 +318,7 @@ function ProfilePage() {
       const input: ProfileInput = { adultConfirmed: true, gender, profileStatus };
       const result = await saveAccountProfile(input);
       setSnapshot(result);
+      clearReturnTo(window.localStorage);
       navigate(destination);
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === "account_recovery_required") {
@@ -345,7 +364,14 @@ function AccountPage() {
   if (loading) return <SkeletonPage />;
   if (error) return <Layout><main className="page-frame account-main">{error instanceof ApiError && error.code === "account_recovery_required" ? <RecoveryNotice /> : <ErrorPanel message={getApiErrorMessage(error, t.somethingWrong, t.recoveryText)} retry={load} />}</main></Layout>;
   if (!snapshot || !eligibility) return <SkeletonPage />;
-  if (snapshot.state === "profile_incomplete") return <Redirect to={`/profile?returnTo=${encodeURIComponent("/account")}`} />;
+  if (snapshot.state === "profile_incomplete") {
+    const destination = getReturnTo(
+      null,
+      window.localStorage,
+      window.location.origin,
+    );
+    return <Redirect to={`/profile?returnTo=${encodeURIComponent(destination)}`} />;
+  }
   if (snapshot.state === "unverified") return <Layout><main className="page-frame account-main"><div className="profile-intro"><span className="eyebrow">{t.accountEyebrow}</span><h1>{t.unverifiedTitle}</h1><p>{t.unverifiedDesc}</p></div><Link href={`/sign-in/verify-email-address?returnTo=${encodeURIComponent("/profile")}`} className="button-primary">{t.continueVerification}</Link></main></Layout>;
   const account = snapshot.account;
   const ready = eligibility.allowed && snapshot.state === "ready";
@@ -403,9 +429,10 @@ function AfterAuthRedirect() {
   const [error, setError] = useState<unknown>(null);
   const t = useCopy();
   useEffect(() => {
-    const destination = safeReturnTo(
+    const destination = getReturnTo(
       new URLSearchParams(window.location.search).get("returnTo"),
-      "/account",
+      window.localStorage,
+      window.location.origin,
     );
     getAccount().then((snapshot) => {
       if (snapshot.state === "unverified") {
@@ -413,6 +440,7 @@ function AfterAuthRedirect() {
       } else if (snapshot.state === "profile_incomplete") {
         navigate(`/profile?returnTo=${encodeURIComponent(destination)}`);
       } else {
+        clearReturnTo(window.localStorage);
         navigate(destination);
       }
     }).catch(setError);
