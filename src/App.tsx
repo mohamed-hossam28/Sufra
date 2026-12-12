@@ -5,8 +5,9 @@ import { publishableKeyFromHost } from "@clerk/react/internal";
 import { enUS, arSA } from "@clerk/localizations";
 import { shadcn } from "@clerk/themes";
 import { Router as WouterRouter, Route, Switch, Redirect, Link, useLocation } from "wouter";
+import { OverviewShell } from "./components/OverviewShell";
+import { PublicRahmanTablesPage } from "./components/PublicRahmanTablesPage";
 import { SignInFlow } from "./components/SignInFlow";
-import { MarketplacePage } from "./components/MarketplacePage";
 import {
   genders,
   profileStatuses,
@@ -81,7 +82,7 @@ const copy = {
     accessReview: "Request an access review", accessReviewHelp: "Ask the Sufra team to review your paused account. This will not reactivate your account automatically.",
     accessReviewSending: "Sending request…", accessReviewReceived: "Your access review request has been received.",
     accessReviewError: "We couldn’t send your request. Please try again.",
-    reasonGeneric: "Your account is not ready to participate yet.", profileLink: "Complete profile", security: "Account security", account: "Account overview",
+    reasonGeneric: "Your account is not ready to participate yet.", profileLink: "Complete profile", security: "Account security", account: "Account", overview: "Overview",
     unverifiedTitle: "Verify your email to continue", unverifiedDesc: "Your account is private and ready to finish setup. Continue the verification steps from your sign-in page.",
     continueVerification: "Continue email verification", recoveryTitle: "Account recovery needed", recoveryText: "We could not safely connect this account to its existing Sufra profile. Please use account recovery to continue. Do not create a second account.",
     recoveryAction: "Open account recovery", securityTitle: "Account security", securityDesc: "Strengthen access to your Sufra account without creating a second identity.",
@@ -141,7 +142,7 @@ const copy = {
     accessReview: "طلب مراجعة الوصول", accessReviewHelp: "اطلب من فريق سُفرة مراجعة حسابك المتوقف مؤقتاً. لن تتم إعادة تفعيل الحساب تلقائياً.",
     accessReviewSending: "جارٍ إرسال الطلب…", accessReviewReceived: "تم استلام طلب مراجعة الوصول.",
     accessReviewError: "تعذر إرسال طلبك. حاول مجدداً.",
-    reasonGeneric: "حسابك غير جاهز للمشاركة بعد.", profileLink: "أكمل الملف الشخصي", security: "أمان الحساب", account: "نظرة عامة",
+    reasonGeneric: "حسابك غير جاهز للمشاركة بعد.", profileLink: "أكمل الملف الشخصي", security: "أمان الحساب", account: "الحساب", overview: "نظرة عامة",
     unverifiedTitle: "تحقق من بريدك الإلكتروني للمتابعة", unverifiedDesc: "حسابك خاص وجاهز لإكمال الإعداد. تابع خطوات التحقق من صفحة تسجيل الدخول.",
     continueVerification: "متابعة التحقق من البريد", recoveryTitle: "الحساب بحاجة إلى استرداد", recoveryText: "لم نتمكن من ربط هذا الحساب بأمان بملف سُفرة الحالي. استخدم استرداد الحساب للمتابعة، ولا تنشئ حساباً آخر.",
     recoveryAction: "بدء استرداد الحساب", securityTitle: "أمان الحساب", securityDesc: "عزّز حماية حساب سُفرة من دون إنشاء هوية ثانية.",
@@ -193,14 +194,12 @@ function Header() {
     <div className="header-actions">
       <button className="language-button" type="button" onClick={() => setLanguage(language === "en" ? "ar" : "en")} aria-label={language === "en" ? "Switch language to Arabic" : "Switch language to English"}>{t.languageSwitch}</button>
       <Show when="signed-out">
+        <Link href="/rahman-tables" className="quiet-link">{language === "ar" ? "موائد الرحمن" : "Rahman tables"}</Link>
         <Link href="/sign-in" className="quiet-link">{t.signIn}</Link>
         <Link href="/sign-up" className="header-cta">{t.getStarted}</Link>
       </Show>
       <Show when="signed-in">
-        <Link href="/offers" className="quiet-link">{language === "ar" ? "العروض" : "Offers"}</Link>
-        <Link href="/publish" className="quiet-link">{language === "ar" ? "نشر عرض" : "Publish"}</Link>
-        <Link href="/bookings" className="quiet-link">{language === "ar" ? "حجوزاتي" : "My bookings"}</Link>
-        <Link href="/host-inbox" className="quiet-link">{language === "ar" ? "طلبات الضيوف" : "Host inbox"}</Link>
+        <Link href="/overview" className="quiet-link">{t.overview}</Link>
         <Link href="/account" className="quiet-link">{t.account}</Link>
         <button className="quiet-link" type="button" onClick={() => signOut({ redirectUrl: basePath || "/" })}>{t.signOut}</button>
       </Show>
@@ -717,7 +716,13 @@ function SignedInRedirect() {
   return <AfterAuthRedirect />;
 }
 
-function ClerkProviderWithRoutes({ language }: { language: Language }) {
+function ClerkProviderWithRoutes({
+  language,
+  setLanguage,
+}: {
+  language: Language;
+  setLanguage: (language: Language) => void;
+}) {
   const [, setLocation] = useLocation();
 
   return <ClerkProvider
@@ -812,21 +817,38 @@ function ClerkProviderWithRoutes({ language }: { language: Language }) {
         <Show when="signed-out"><AuthPage mode="sign-up" /></Show>
       </Route>
       <Route path="/auth/complete/*?"><AfterAuthRedirect /></Route>
-      <Route path="/offers">
-        <Show when="signed-in"><Layout><MarketplacePage language={language} mode="offers" /></Layout></Show>
-        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent("/offers")}`} /></Show>
+      <Route path="/rahman-tables"><PublicRahmanTablesPage language={language} setLanguage={setLanguage} /></Route>
+      <Route path="/overview">
+        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="explore" basePath={basePath} /></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/overview${window.location.search}${window.location.hash}`)}`} /></Show>
       </Route>
-      <Route path="/publish">
-        <Show when="signed-in"><Layout><MarketplacePage language={language} mode="publish" /></Layout></Show>
-        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent("/publish")}`} /></Show>
+      <Route path="/offers">
+        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="explore" basePath={basePath} /></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/offers${window.location.search}${window.location.hash}`)}`} /></Show>
       </Route>
       <Route path="/bookings">
-        <Show when="signed-in"><Layout><MarketplacePage language={language} mode="bookings" /></Layout></Show>
-        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent("/bookings")}`} /></Show>
+        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="bookings" basePath={basePath} /></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/bookings${window.location.search}${window.location.hash}`)}`} /></Show>
+      </Route>
+      <Route path="/requests">
+        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="bookings" basePath={basePath} /></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/requests${window.location.search}${window.location.hash}`)}`} /></Show>
       </Route>
       <Route path="/host-inbox">
-        <Show when="signed-in"><Layout><MarketplacePage language={language} mode="inbox" /></Layout></Show>
-        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent("/host-inbox")}`} /></Show>
+        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="inbox" basePath={basePath} /></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/host-inbox${window.location.search}${window.location.hash}`)}`} /></Show>
+      </Route>
+      <Route path="/messages">
+        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="chat" basePath={basePath} /></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/messages${window.location.search}${window.location.hash}`)}`} /></Show>
+      </Route>
+      <Route path="/publish">
+        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="publish" basePath={basePath} /></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/publish${window.location.search}${window.location.hash}`)}`} /></Show>
+      </Route>
+      <Route path="/review">
+        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="review" basePath={basePath} /></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/review${window.location.search}${window.location.hash}`)}`} /></Show>
       </Route>
       <Route path="/profile">
         <Show when="signed-in"><ProfilePage /></Show>
@@ -869,11 +891,14 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
+    document.title = language === "ar"
+      ? "سُفرة — مشاركة الإفطار والوجبات في رمضان"
+      : "Sufra سُفرة — Ramadan Iftar & Meal Sharing";
   }, [language]);
   return <LanguageContext.Provider value={{ language, setLanguage }}>
     <PasswordSetupContext.Provider value={{ required: passwordSetupRequired, setRequired: setPasswordSetupRequired }}>
       <WouterRouter base={basePath}>
-        <ClerkProviderWithRoutes language={language} />
+        <ClerkProviderWithRoutes language={language} setLanguage={setLanguage} />
       </WouterRouter>
     </PasswordSetupContext.Provider>
   </LanguageContext.Provider>;

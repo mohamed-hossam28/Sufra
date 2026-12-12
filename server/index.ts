@@ -29,12 +29,17 @@ app.use(
 );
 
 app.get("/api/health", async (_request, response) => {
+  let database: "connected" | "unavailable" = "unavailable";
   try {
     await pool.query("select 1");
-    response.json({ status: "ok", database: "connected" });
+    database = "connected";
   } catch {
-    response.status(503).json({ status: "unavailable", database: "disconnected" });
+    database = "unavailable";
   }
+  response
+    .set("Cache-Control", "no-store")
+    .status(200)
+    .json({ status: "ok", service: "sufra", database });
 });
 
 const accountDependencies = {

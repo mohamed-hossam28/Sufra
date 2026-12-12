@@ -1,0 +1,1033 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useClerk } from "@clerk/react";
+import { Lottie } from "lottie-react";
+import { Link, Redirect, useLocation } from "wouter";
+import type {
+  AccountSnapshot,
+  MarketplaceBooking,
+  MarketplaceListing,
+} from "../lib/account";
+import {
+  ApiError,
+  fetchHealth,
+  getAccount,
+  getHostInbox,
+  getListings,
+  getMyBookings,
+  getMyListings,
+} from "../lib/api";
+import sunAnimation from "../assets/sun-appears-then-sets.json";
+import {
+  HostInboxView,
+  MyBookingsView,
+  OfferCard,
+  OfferRequestDrawer,
+  PublishOfferView,
+} from "./MarketplaceViews";
+
+export type OverviewView = "explore" | "bookings" | "inbox" | "publish" | "chat" | "review";
+type OfferFilter = "all" | "seat" | "meal";
+type Language = "en" | "ar";
+
+interface OverviewShellProps {
+  language: Language;
+  setLanguage: (language: Language) => void;
+  activeView: OverviewView;
+  basePath: string;
+}
+
+const VIEW_PATHS: Record<OverviewView, string> = {
+  explore: "/overview",
+  bookings: "/bookings",
+  inbox: "/host-inbox",
+  publish: "/publish",
+  chat: "/messages",
+  review: "/review",
+};
+
+const AREAS = [
+  {
+    id: "all",
+    nameEn: "All areas",
+    nameAr: "كل المناطق",
+    fullEn: "",
+    fullAr: "",
+    cityEn: "All published offers",
+    cityAr: "جميع العروض المنشورة",
+  },
+  {
+    id: "nasr",
+    nameEn: "Nasr City",
+    nameAr: "مدينة نصر",
+    fullEn: "Nasr City",
+    fullAr: "مدينة نصر",
+    cityEn: "Cairo, Egypt",
+    cityAr: "القاهرة، مصر",
+  },
+  {
+    id: "moqattam",
+    nameEn: "Moqattam",
+    nameAr: "المقطم",
+    fullEn: "Moqattam",
+    fullAr: "المقطم",
+    cityEn: "Cairo, Egypt",
+    cityAr: "القاهرة، مصر",
+  },
+  {
+    id: "helio",
+    nameEn: "Heliopolis",
+    nameAr: "مصر الجديدة",
+    fullEn: "Heliopolis",
+    fullAr: "مصر الجديدة",
+    cityEn: "Cairo, Egypt",
+    cityAr: "القاهرة، مصر",
+  },
+] as const;
+
+const i18n = {
+  en: {
+    nav_explore: "Offers",
+    nav_bookings: "My bookings",
+    nav_inbox: "Host inbox",
+    nav_publish: "Publish offer",
+    nav_chat: "Messages",
+    nav_review: "Review queue",
+    sign_out: "Sign out",
+    published_totals: "Published live",
+    seats_unit: "seats",
+    meals_unit: "meals",
+    verified_guest: "Verified",
+    paused_guest: "Paused",
+    use_location: "All areas",
+    search_placeholder: "Search by neighborhood, city, or dish…",
+    search_aria: "Search area or offer",
+    explore_title_all: "Iftar offers",
+    explore_title_near: "Iftar offers near",
+    live_pill: (count: number) => `${count} live ${count === 1 ? "offer" : "offers"}`,
+    filter_all: "All offers",
+    type_seats: "Iftar seats",
+    type_meals: "Extra meals",
+    view_list: "List",
+    view_map: "Map",
+    map_legend_approx: "Approximate areas only · Private addresses are shared after confirmation",
+    empty_title: "No offers match this area or filter",
+    empty_desc: "Try clearing your search or publish the first iftar offer in your neighborhood.",
+    empty_reset: "Show all offers",
+    empty_publish: "Publish an offer",
+    chat_title: "Private messages",
+    chat_preview_note: "Reservation chats will unlock automatically when a booking is confirmed.",
+    review_title: "Reports & review queue",
+    review_preview_note: "Moderator review queue for reported listings and chats.",
+    loading_title: "Setting the table…",
+    error_title: "We could not load your Sufra overview",
+    error_desc: "The server took too long to respond or encountered a temporary issue. Please try again.",
+    retry: "Try again",
+    recovery_title: "Account recovery needed",
+    recovery_desc: "We could not safely connect this account to its existing Sufra profile. Please use account recovery to continue.",
+    recovery_action: "Open account recovery",
+    unverified_title: "Verify your email to continue",
+    unverified_desc: "Finish verifying your email address to browse seat and meal offers, or explore public Rahman tables right away.",
+    unverified_action: "Continue email verification",
+    browse_rahman_action: "Browse public Rahman tables",
+    incomplete_banner_title: "Complete your profile to participate",
+    incomplete_banner_desc: "You can browse nearby seat and meal offers now. Confirm 18+, gender, and status before requesting or publishing.",
+    incomplete_banner_cta: "Complete profile",
+    stopped_banner_title: "Your account is paused",
+    stopped_banner_desc: "You can still browse offers. New requests and publishing are paused.",
+    stopped_banner_cta: "Review account status",
+    toast_stopped: "Your account is paused — open Account to request an access review",
+    toast_all_areas: "Showing offers across all areas",
+    lang_label: "العربية",
+    lang_aria: "Switch language to Arabic",
+    logo_alt: "Sufra سُفرة",
+    quick_publish: "Publish offer",
+  },
+  ar: {
+    nav_explore: "العروض",
+    nav_bookings: "حجوزاتي",
+    nav_inbox: "صندوق المضيف",
+    nav_publish: "نشر عرض",
+    nav_chat: "الرسائل",
+    nav_review: "المراجعة",
+    sign_out: "تسجيل الخروج",
+    published_totals: "المنشور حالياً",
+    seats_unit: "مقاعد",
+    meals_unit: "وجبات",
+    verified_guest: "حساب موثق",
+    paused_guest: "متوقف مؤقتاً",
+    use_location: "كل المناطق",
+    search_placeholder: "ابحث بالمنطقة أو المدينة أو الطعام…",
+    search_aria: "ابحث عن منطقة أو عرض",
+    explore_title_all: "عروض الإفطار",
+    explore_title_near: "عروض الإفطار بالقرب من",
+    live_pill: (count: number) => `${count} عروض متاحة`,
+    filter_all: "كل العروض",
+    type_seats: "مقاعد إفطار",
+    type_meals: "وجبات إضافية",
+    view_list: "قائمة",
+    view_map: "خريطة",
+    map_legend_approx: "مناطق تقريبية فقط · لا يُشارك العنوان الخاص إلا بعد التأكيد",
+    empty_title: "لا توجد عروض تطابق هذه المنطقة أو التصفية",
+    empty_desc: "جرّب مسح البحث أو انشر أول عرض إفطار في منطقتك.",
+    empty_reset: "عرض كل العروض",
+    empty_publish: "انشر عرضاً",
+    chat_title: "الرسائل الخاصة",
+    chat_preview_note: "تُفتح محادثة الحجز الخاصة تلقائياً عند تأكيد الحجز.",
+    review_title: "البلاغات وطابور المراجعة",
+    review_preview_note: "طابور مراجعة المشرفين للبلاغات على العروض والمحادثات.",
+    loading_title: "جارٍ تجهيز المائدة…",
+    error_title: "تعذر تحميل نظرة سُفرة العامة",
+    error_desc: "استغرق الخادم وقتاً طويلاً أو حدثت مشكلة مؤقتة. حاول مرة أخرى.",
+    retry: "حاول مجدداً",
+    recovery_title: "الحساب بحاجة إلى استرداد",
+    recovery_desc: "لم نتمكن من ربط هذا الحساب بأمان بملف سُفرة الحالي. استخدم استرداد الحساب للمتابعة.",
+    recovery_action: "بدء استرداد الحساب",
+    unverified_title: "تحقق من بريدك الإلكتروني للمتابعة",
+    unverified_desc: "أكمل التحقق من بريدك الإلكتروني لتصفح عروض المقاعد والوجبات، أو تصفح موائد الرحمن العامة الآن.",
+    unverified_action: "متابعة التحقق من البريد",
+    browse_rahman_action: "تصفح موائد الرحمن العامة",
+    incomplete_banner_title: "أكمل ملفك الشخصي للمشاركة",
+    incomplete_banner_desc: "يمكنك تصفح عروض المقاعد والوجبات الآن. أكّد العمر (+١٨) والجندر والحالة قبل الطلب أو النشر.",
+    incomplete_banner_cta: "إكمال الملف",
+    stopped_banner_title: "حسابك متوقف مؤقتاً",
+    stopped_banner_desc: "لا يزال بإمكانك تصفح العروض. الطلبات الجديدة والنشر متوقفة مؤقتاً.",
+    stopped_banner_cta: "مراجعة حالة الحساب",
+    toast_stopped: "حسابك متوقف مؤقتاً — افتح الحساب لطلب مراجعة الوصول",
+    toast_all_areas: "عرض العروض في كل المناطق",
+    lang_label: "English",
+    lang_aria: "Switch language to English",
+    logo_alt: "Sufra سُفرة",
+    quick_publish: "نشر عرض",
+  },
+} as const;
+
+const OVERVIEW_INTRO_KEY = "sufra.overviewIntroShown";
+
+function shouldPlayOverviewIntro(): boolean {
+  try {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+    return window.sessionStorage.getItem(OVERVIEW_INTRO_KEY) !== "1";
+  } catch {
+    return false;
+  }
+}
+
+export function OverviewShell({ language, setLanguage, activeView, basePath }: OverviewShellProps) {
+  const [, navigate] = useLocation();
+  const { signOut } = useClerk();
+  const t = i18n[language];
+  const isAr = language === "ar";
+
+  const [snapshot, setSnapshot] = useState<AccountSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [introPlaying, setIntroPlaying] = useState<boolean>(shouldPlayOverviewIntro);
+
+  const [listings, setListings] = useState<MarketplaceListing[]>([]);
+  const [myListings, setMyListings] = useState<MarketplaceListing[]>([]);
+  const [myBookings, setMyBookings] = useState<MarketplaceBooking[]>([]);
+  const [hostInbox, setHostInbox] = useState<MarketplaceBooking[]>([]);
+
+  const [areaQuery, setAreaQuery] = useState("");
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [filter, setFilter] = useState<OfferFilter>("all");
+  const [exploreMode, setExploreMode] = useState<"list" | "map">("list");
+  const [drawerListing, setDrawerListing] = useState<MarketplaceListing | null>(null);
+  const [toast, setToast] = useState("");
+  const toastTimerRef = useRef<number | null>(null);
+  const searchGroupRef = useRef<HTMLDivElement | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(""), 2800);
+  }, []);
+
+  const refreshMarketplace = useCallback(async () => {
+    const [allOffers, ownedOffers, guestBookings, incomingInbox] = await Promise.all([
+      getListings(),
+      getMyListings(),
+      getMyBookings(),
+      getHostInbox(),
+    ]);
+    setListings(allOffers.listings);
+    setMyListings(ownedOffers.listings);
+    setMyBookings(guestBookings.bookings);
+    setHostInbox(incomingInbox.bookings);
+  }, []);
+
+  const loadData = useCallback(() => {
+    setLoading(true);
+    setLoadError(null);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 10000);
+
+    Promise.all([fetchHealth(controller.signal), getAccount()])
+      .then(async ([, accountSnapshot]) => {
+        setSnapshot(accountSnapshot);
+        if (accountSnapshot.state !== "unverified") {
+          await refreshMarketplace();
+        }
+      })
+      .catch((error) => {
+        setLoadError(error);
+      })
+      .finally(() => {
+        window.clearTimeout(timer);
+        setLoading(false);
+      });
+  }, [refreshMarketplace]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!introPlaying) return;
+    try {
+      window.sessionStorage.setItem(OVERVIEW_INTRO_KEY, "1");
+    } catch {
+      // Ignore storage access errors in restricted browsing modes.
+    }
+    const fallbackTimer = window.setTimeout(() => setIntroPlaying(false), 4200);
+    return () => window.clearTimeout(fallbackTimer);
+  }, [introPlaying]);
+
+  useEffect(() => {
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (searchGroupRef.current && !searchGroupRef.current.contains(event.target as Node)) {
+        setSuggestionsOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDrawerListing(null);
+        setSuggestionsOpen(false);
+      }
+    };
+    document.addEventListener("click", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("click", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
+  const visibleOffers = useMemo(() => {
+    const query = areaQuery.trim().toLowerCase();
+    return listings.filter((listing) => {
+      if (filter !== "all" && listing.type !== filter) return false;
+      if (!query) return true;
+      const haystack = [
+        listing.area_name,
+        listing.city,
+        listing.country_code,
+        listing.host_public_code,
+        listing.description,
+        listing.household_details,
+        listing.food_details,
+        listing.dietary_details,
+        listing.allergens,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(query);
+    });
+  }, [areaQuery, filter, listings]);
+
+  const publishedTotals = useMemo(() => {
+    let seats = 0;
+    let meals = 0;
+    for (const item of listings) {
+      if (item.type === "seat") seats += item.published_capacity;
+      else meals += item.published_capacity;
+    }
+    return { seats, meals };
+  }, [listings]);
+
+  const activeBookingsCount = useMemo(
+    () => myBookings.filter((b) => ["pending", "counteroffered", "confirmed"].includes(b.status)).length,
+    [myBookings],
+  );
+
+  const pendingInboxCount = useMemo(
+    () => hostInbox.filter((b) => ["pending", "counteroffered"].includes(b.status)).length,
+    [hostInbox],
+  );
+
+  const toggleLanguage = () => setLanguage(language === "en" ? "ar" : "en");
+
+  const goToView = (view: OverviewView) => {
+    navigate(VIEW_PATHS[view]);
+  };
+
+  const handleOpenRequestDrawer = (listing: MarketplaceListing) => {
+    if (snapshot?.state === "profile_incomplete") {
+      navigate(`/profile?returnTo=${encodeURIComponent(VIEW_PATHS[activeView])}`);
+      return;
+    }
+    if (snapshot && snapshot.state !== "unverified" && snapshot.account.accountStatus === "stopped") {
+      showToast(t.toast_stopped);
+      return;
+    }
+    setDrawerListing(listing);
+  };
+
+  if (loading || introPlaying) {
+    return (
+      <div className="juice-state-page juice-loading-screen" data-testid="overview-loading">
+        <main className="juice-state-main juice-loading-main" aria-live="polite" aria-busy="true">
+          <section className="juice-loading-stage">
+            <h1 className="sr-only">{t.loading_title}</h1>
+            <Lottie
+              className="juice-loading-animation"
+              src={sunAnimation}
+              autoplay
+              loop={!introPlaying}
+              subscriptions={
+                introPlaying
+                  ? {
+                      complete: () => setIntroPlaying(false),
+                    }
+                  : undefined
+              }
+              aria-hidden="true"
+            />
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    const needsRecovery = loadError instanceof ApiError && loadError.code === "account_recovery_required";
+    return (
+      <div className="juice-state-page" data-testid="overview-error">
+        <header className="site-header">
+          <Link href="/overview" className="brand-link" aria-label={t.logo_alt}>
+            <img src="/sufra-logo.svg" alt={t.logo_alt} />
+          </Link>
+          <div className="header-actions">
+            <button
+              className="juice-lang-toggle"
+              type="button"
+              onClick={toggleLanguage}
+              aria-label={t.lang_aria}
+            >
+              <span>{t.lang_label}</span>
+            </button>
+          </div>
+        </header>
+        <main className="juice-state-main" aria-live="assertive">
+          <section className="juice-state-card" role="alert">
+            <h1>{needsRecovery ? t.recovery_title : t.error_title}</h1>
+            <p>{needsRecovery ? t.recovery_desc : t.error_desc}</p>
+            {needsRecovery ? (
+              <Link href="/sign-in/forgot-password" className="juice-btn-primary">
+                {t.recovery_action}
+              </Link>
+            ) : (
+              <button type="button" className="juice-btn-primary" onClick={loadData}>
+                {t.retry}
+              </button>
+            )}
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  if (!snapshot) return null;
+
+  if (snapshot.state === "profile_incomplete" && activeView === "publish") {
+    return <Redirect to={`/profile?returnTo=${encodeURIComponent(VIEW_PATHS[activeView])}`} />;
+  }
+
+  if (snapshot.state === "unverified") {
+    return (
+      <div className="juice-state-page">
+        <header className="site-header">
+          <Link href="/overview" className="brand-link" aria-label={t.logo_alt}>
+            <img src="/sufra-logo.svg" alt={t.logo_alt} />
+          </Link>
+          <div className="header-actions">
+            <button
+              className="juice-lang-toggle"
+              type="button"
+              onClick={toggleLanguage}
+              aria-label={t.lang_aria}
+            >
+              <span>{t.lang_label}</span>
+            </button>
+          </div>
+        </header>
+        <main className="juice-state-main">
+          <section className="juice-state-card">
+            <h1>{t.unverified_title}</h1>
+            <p>{t.unverified_desc}</p>
+            <div className="juice-state-actions">
+              <Link
+                href={`/sign-in/verify-email-address?returnTo=${encodeURIComponent("/profile")}`}
+                className="juice-btn-primary"
+              >
+                {t.unverified_action}
+              </Link>
+              <Link href="/rahman-tables" className="juice-btn-secondary">
+                {t.browse_rahman_action}
+              </Link>
+            </div>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  const account = snapshot.account;
+  const isProfileIncomplete = snapshot.state === "profile_incomplete";
+  const isStopped = account.accountStatus === "stopped";
+  const userInitial = account.publicCode.replace(/[^A-Z0-9]/gi, "").slice(-1) || "S";
+  const userStatusLabel = isStopped ? t.paused_guest : t.verified_guest;
+  const exploreHeading = areaQuery.trim()
+    ? `${t.explore_title_near} ${areaQuery.trim()}`
+    : t.explore_title_all;
+
+  return (
+    <div className="juice-shell" data-testid="overview-shell">
+      {/* Desktop Sidebar */}
+      <aside className="juice-sidebar" aria-label="Sufra navigation">
+        <div>
+          <Link href="/overview" className="juice-brand" data-testid="sidebar-brand" aria-label={t.logo_alt}>
+            <img src="/sufra-logo.svg" alt={t.logo_alt} />
+          </Link>
+
+          <nav className="juice-nav-list" aria-label="Main navigation">
+            <button
+              type="button"
+              className={`juice-nav-item${activeView === "explore" ? " active" : ""}`}
+              onClick={() => goToView("explore")}
+            >
+              <span className="juice-nav-left">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <span>{t.nav_explore}</span>
+              </span>
+              {listings.length > 0 && <span className="juice-nav-badge">{listings.length}</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`juice-nav-item${activeView === "bookings" ? " active" : ""}`}
+              onClick={() => goToView("bookings")}
+            >
+              <span className="juice-nav-left">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="18" rx="2" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                <span>{t.nav_bookings}</span>
+              </span>
+              {activeBookingsCount > 0 && <span className="juice-nav-badge">{activeBookingsCount}</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`juice-nav-item${activeView === "inbox" ? " active" : ""}`}
+              onClick={() => goToView("inbox")}
+            >
+              <span className="juice-nav-left">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+                  <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" />
+                </svg>
+                <span>{t.nav_inbox}</span>
+              </span>
+              {pendingInboxCount > 0 && <span className="juice-nav-badge">{pendingInboxCount}</span>}
+            </button>
+
+            <button
+              type="button"
+              className={`juice-nav-item${activeView === "publish" ? " active" : ""}`}
+              onClick={() => goToView("publish")}
+            >
+              <span className="juice-nav-left">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="16" />
+                  <line x1="8" y1="12" x2="16" y2="12" />
+                </svg>
+                <span>{t.nav_publish}</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`juice-nav-item${activeView === "chat" ? " active" : ""}`}
+              onClick={() => goToView("chat")}
+            >
+              <span className="juice-nav-left">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                </svg>
+                <span>{t.nav_chat}</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className={`juice-nav-item${activeView === "review" ? " active" : ""}`}
+              onClick={() => goToView("review")}
+            >
+              <span className="juice-nav-left">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span>{t.nav_review}</span>
+              </span>
+            </button>
+          </nav>
+        </div>
+
+        <div className="juice-sidebar-footer">
+          <div className="juice-published-summary">
+            <div className="juice-published-label">{t.published_totals}</div>
+            <div className="juice-published-row">
+              <span>
+                {publishedTotals.seats} {t.seats_unit}
+              </span>
+              <span>
+                {publishedTotals.meals} {t.meals_unit}
+              </span>
+            </div>
+          </div>
+
+          <Link href="/account" className="juice-user-pill" data-testid="overview-user-pill">
+            <div className="juice-user-meta">
+              <div className="juice-user-avatar">{userInitial}</div>
+              <div>
+                <div className="juice-user-name code-ltr" data-testid="overview-public-code">
+                  {account.publicCode}
+                </div>
+                <div className={`juice-user-status${account.accountStatus === "stopped" ? " is-paused" : ""}`}>
+                  {userStatusLabel}
+                </div>
+              </div>
+            </div>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--forest)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points="20 6 9 17 4 12" />
+            </svg>
+          </Link>
+
+          <button
+            type="button"
+            className="juice-signout-btn"
+            onClick={() => signOut({ redirectUrl: basePath || "/" })}
+          >
+            {t.sign_out}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Column */}
+      <div className="juice-main-col">
+        {/* Mobile Header */}
+        <header className="juice-mobile-header">
+          <Link href="/overview" className="juice-mobile-brand" data-testid="mobile-brand" aria-label={t.logo_alt}>
+            <img src="/sufra-logo.svg" alt={t.logo_alt} />
+          </Link>
+          <div className="juice-mobile-actions">
+            <Link href="/account" className="juice-mobile-code code-ltr">
+              {account.publicCode}
+            </Link>
+            <button
+              type="button"
+              className="juice-lang-toggle"
+              onClick={toggleLanguage}
+              aria-label={t.lang_aria}
+            >
+              <span>{t.lang_label}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Mobile Navigation Strip */}
+        <nav className="juice-mobile-nav" aria-label="Mobile navigation">
+          {(["explore", "bookings", "inbox", "publish"] as const).map((view) => (
+            <button
+              key={view}
+              type="button"
+              className={`juice-mobile-tab${activeView === view ? " active" : ""}`}
+              onClick={() => goToView(view)}
+            >
+              {view === "explore"
+                ? t.nav_explore
+                : view === "bookings"
+                  ? t.nav_bookings
+                  : view === "inbox"
+                    ? t.nav_inbox
+                    : t.nav_publish}
+            </button>
+          ))}
+        </nav>
+
+        {/* Top Bar */}
+        <header className="juice-topbar">
+          <div className="juice-search-group" ref={searchGroupRef}>
+            <div className="juice-search-box">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+              <input
+                type="text"
+                value={areaQuery}
+                placeholder={t.search_placeholder}
+                onFocus={() => setSuggestionsOpen(true)}
+                onChange={(event) => {
+                  setAreaQuery(event.target.value);
+                  setSuggestionsOpen(true);
+                  if (activeView !== "explore") goToView("explore");
+                }}
+                aria-label={t.search_aria}
+                autoComplete="off"
+              />
+            </div>
+
+            {suggestionsOpen && (
+              <div className="juice-search-suggestions">
+                {AREAS.map((area) => (
+                  <button
+                    key={area.id}
+                    type="button"
+                    className="juice-suggestion-item"
+                    onClick={() => {
+                      setAreaQuery(isAr ? area.fullAr : area.fullEn);
+                      setSuggestionsOpen(false);
+                      if (activeView !== "explore") goToView("explore");
+                    }}
+                  >
+                    <span>{isAr ? area.nameAr : area.nameEn}</span>
+                    <span className="juice-suggestion-sub">{isAr ? area.cityAr : area.cityEn}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {areaQuery && (
+              <button
+                type="button"
+                className="juice-btn-ghost"
+                onClick={() => {
+                  setAreaQuery("");
+                  setSuggestionsOpen(false);
+                  showToast(t.toast_all_areas);
+                }}
+              >
+                <span>{t.use_location}</span>
+              </button>
+            )}
+          </div>
+
+          <div className="juice-topbar-actions">
+            {activeView !== "publish" && (
+              <button
+                type="button"
+                className="juice-btn-ghost"
+                onClick={() => goToView("publish")}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <line x1="12" y1="8" x2="12" y2="16" />
+                  <line x1="8" y1="12" x2="16" y2="12" />
+                </svg>
+                <span>{t.quick_publish}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="juice-lang-toggle juice-desktop-lang"
+              data-testid="overview-lang-toggle"
+              onClick={toggleLanguage}
+              aria-label={t.lang_aria}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+              </svg>
+              <span>{t.lang_label}</span>
+            </button>
+          </div>
+        </header>
+
+        {/* Main Content */}
+        <main className="juice-content">
+          {isProfileIncomplete && (
+            <div className="juice-status-banner" data-testid="incomplete-profile-banner" role="status">
+              <div>
+                <strong>{t.incomplete_banner_title}</strong>
+                <p>{t.incomplete_banner_desc}</p>
+              </div>
+              <Link
+                href={`/profile?returnTo=${encodeURIComponent(VIEW_PATHS[activeView])}`}
+                className="juice-btn-primary"
+              >
+                {t.incomplete_banner_cta}
+              </Link>
+            </div>
+          )}
+          {isStopped && (
+            <div className="juice-status-banner is-stopped" data-testid="stopped-account-banner" role="status">
+              <div>
+                <strong>{t.stopped_banner_title}</strong>
+                <p>{t.stopped_banner_desc}</p>
+              </div>
+              <Link href="/account" className="juice-btn-secondary">
+                {t.stopped_banner_cta}
+              </Link>
+            </div>
+          )}
+
+          {activeView === "explore" && (
+            <section className="juice-view" aria-labelledby="explore-heading">
+              <div className="juice-page-header">
+                <h1 className="juice-page-title" id="explore-heading">
+                  {exploreHeading}
+                </h1>
+                <span className="juice-preview-pill">{t.live_pill(visibleOffers.length)}</span>
+              </div>
+
+              <div className="juice-controls-row">
+                <div className="juice-filter-chips" role="tablist" aria-label="Offer categories">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === "all"}
+                    className={`juice-chip${filter === "all" ? " active" : ""}`}
+                    onClick={() => setFilter("all")}
+                  >
+                    {t.filter_all}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === "seat"}
+                    className={`juice-chip${filter === "seat" ? " active" : ""}`}
+                    onClick={() => setFilter("seat")}
+                  >
+                    <span className="juice-chip-dot" style={{ background: "var(--amber)" }} />
+                    <span>{t.type_seats}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === "meal"}
+                    className={`juice-chip${filter === "meal" ? " active" : ""}`}
+                    onClick={() => setFilter("meal")}
+                  >
+                    <span className="juice-chip-dot" style={{ background: "var(--plum)" }} />
+                    <span>{t.type_meals}</span>
+                  </button>
+                </div>
+
+                <div className="juice-view-toggle">
+                  <button
+                    type="button"
+                    className={exploreMode === "list" ? "active" : ""}
+                    onClick={() => setExploreMode("list")}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <line x1="8" y1="6" x2="21" y2="6" />
+                      <line x1="8" y1="12" x2="21" y2="12" />
+                      <line x1="8" y1="18" x2="21" y2="18" />
+                      <line x1="3" y1="6" x2="3.01" y2="6" />
+                      <line x1="3" y1="12" x2="3.01" y2="12" />
+                      <line x1="3" y1="18" x2="3.01" y2="18" />
+                    </svg>
+                    <span>{t.view_list}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={exploreMode === "map" ? "active" : ""}
+                    onClick={() => setExploreMode("map")}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />
+                      <line x1="8" y1="2" x2="8" y2="18" />
+                      <line x1="16" y1="6" x2="16" y2="22" />
+                    </svg>
+                    <span>{t.view_map}</span>
+                  </button>
+                </div>
+              </div>
+
+              {exploreMode === "list" ? (
+                visibleOffers.length > 0 ? (
+                  <div className="juice-offers-grid">
+                    {visibleOffers.map((listing) => (
+                      <OfferCard
+                        key={listing.id}
+                        listing={listing}
+                        language={language}
+                        isOwn={listing.host_public_code === account.publicCode}
+                        onRequest={handleOpenRequestDrawer}
+                        onManageOwn={() => goToView("publish")}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <div className="juice-empty-state" data-testid="explore-empty-state">
+                    <h2>{t.empty_title}</h2>
+                    <p>{t.empty_desc}</p>
+                    <div className="juice-state-actions" style={{ justifyContent: "center" }}>
+                      {(filter !== "all" || areaQuery) && (
+                        <button
+                          type="button"
+                          className="juice-btn-secondary"
+                          onClick={() => {
+                            setFilter("all");
+                            setAreaQuery("");
+                          }}
+                        >
+                          {t.empty_reset}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="juice-btn-primary juice-btn-inline"
+                        onClick={() => goToView("publish")}
+                      >
+                        {t.empty_publish}
+                      </button>
+                    </div>
+                  </div>
+                )
+              ) : (
+                <div className="juice-map-container" data-testid="explore-map-view">
+                  <div className="juice-map-grid" />
+                  <div
+                    className="juice-map-road"
+                    style={{ top: "42%", left: "-5%", width: "110%", height: "14px", transform: "rotate(-6deg)" }}
+                  />
+                  <div
+                    className="juice-map-road"
+                    style={{ top: "-5%", left: "54%", width: "14px", height: "110%", transform: "rotate(12deg)" }}
+                  />
+                  {visibleOffers.slice(0, 8).map((listing, index) => {
+                    const top = 26 + ((index * 19) % 48);
+                    const left = 22 + ((index * 23) % 58);
+                    return (
+                      <button
+                        key={listing.id}
+                        type="button"
+                        className={`juice-map-pin ${listing.type === "seat" ? "juice-type-seats" : "juice-type-meals"}`}
+                        style={{ top: `${top}%`, left: `${left}%` }}
+                        onClick={() => {
+                          if (listing.host_public_code === account.publicCode) goToView("publish");
+                          else handleOpenRequestDrawer(listing);
+                        }}
+                      >
+                        <span>
+                          {listing.area_name} · {listing.available_quantity}{" "}
+                          {listing.type === "seat" ? t.seats_unit : t.meals_unit}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  <div className="juice-map-legend">{t.map_legend_approx}</div>
+                </div>
+              )}
+            </section>
+          )}
+
+          {activeView === "bookings" && (
+            <MyBookingsView
+              bookings={myBookings}
+              language={language}
+              onBrowseOffers={() => goToView("explore")}
+              onRefresh={refreshMarketplace}
+              onToast={showToast}
+            />
+          )}
+
+          {activeView === "inbox" && (
+            <HostInboxView
+              inbox={hostInbox}
+              language={language}
+              onGoPublish={() => goToView("publish")}
+              onRefresh={refreshMarketplace}
+              onToast={showToast}
+            />
+          )}
+
+          {activeView === "publish" && (
+            <PublishOfferView
+              myListings={myListings}
+              language={language}
+              hostPublicCode={account.publicCode}
+              onRefresh={refreshMarketplace}
+              onToast={showToast}
+            />
+          )}
+
+          {activeView === "chat" && (
+            <section className="juice-view" aria-labelledby="chat-heading">
+              <div className="juice-page-header">
+                <h1 className="juice-page-title" id="chat-heading">
+                  {t.chat_title}
+                </h1>
+              </div>
+              <div className="juice-empty-state">
+                <p>{t.chat_preview_note}</p>
+              </div>
+            </section>
+          )}
+
+          {activeView === "review" && (
+            <section className="juice-view" aria-labelledby="review-heading">
+              <div className="juice-page-header">
+                <h1 className="juice-page-title" id="review-heading">
+                  {t.review_title}
+                </h1>
+              </div>
+              <div className="juice-empty-state">
+                <p>{t.review_preview_note}</p>
+              </div>
+            </section>
+          )}
+        </main>
+      </div>
+
+      {/* Offer Details & Request Drawer */}
+      {drawerListing && (
+        <OfferRequestDrawer
+          listing={drawerListing}
+          language={language}
+          onClose={() => setDrawerListing(null)}
+          onSuccess={async (message) => {
+            setDrawerListing(null);
+            await refreshMarketplace();
+            showToast(message);
+          }}
+        />
+      )}
+
+      {toast && (
+        <div className="juice-toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}
