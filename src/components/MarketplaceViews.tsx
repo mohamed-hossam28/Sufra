@@ -23,6 +23,7 @@ import {
   updateBooking,
 } from "../lib/api";
 import { RahmanPlacePicker as GeocodedRahmanPlacePicker } from "./RahmanPlacePicker";
+import { RahmanPinMap } from "./RahmanPinMap";
 
 export type Language = "en" | "ar";
 
@@ -1510,7 +1511,7 @@ export function PublishOfferView({
             </div>
             {kind === "rahman" && <div className="juice-form-field rahman-public-place-field">
               <label htmlFor="pub-place">{language === "ar" ? "اسم المكان العام" : "Public place name"}</label>
-              <input id="pub-place" required value={publicPlaceName} onChange={(event) => { setPublicPlaceName(event.target.value); setPlaceSelected(false); }} placeholder={language === "ar" ? "اختر مكاناً من بحث Google أعلاه" : "Choose a result from Google Places above"} />
+              <input id="pub-place" required value={publicPlaceName} onChange={(event) => { setPublicPlaceName(event.target.value); }} placeholder={language === "ar" ? "يُملأ من العنوان المحدد أو أدخل اسم المعلم العام" : "Filled from your selected address, or enter a landmark name"} />
             </div>}
           </div>
 
@@ -1743,10 +1744,30 @@ export function PublishOfferView({
                 <h3 className="juice-offer-title">{previewTitle}</h3>
                 <div className="juice-offer-meta">
                   <span>
-                    {kind === "rahman" ? `${publicPlaceName || (language === "ar" ? "مكان عام" : "Public place")} · ${language === "ar" ? "موقع دقيق" : "Exact pin"}` : `${areaName || "Moqattam"}, ${city || "Cairo"} · ${kind === "seat" ? t.approxArea : t.pickup}`}
+                    {kind === "rahman" ? `${publicPlaceName || (language === "ar" ? "مكان عام" : "Public place")}${areaName ? `, ${areaName}` : ""}${city ? `, ${city}` : ""} · ${language === "ar" ? "موقع دقيق" : "Exact pin"}` : `${areaName || "Moqattam"}, ${city || "Cairo"} · ${kind === "seat" ? t.approxArea : t.pickup}`}
                   </span>
                   <span>{previewSchedule}</span>
                 </div>
+                {kind === "rahman" && (
+                  exactLatitude !== null && exactLongitude !== null ? (
+                    <div className="rahman-preview-map-wrap">
+                      <RahmanPinMap
+                        latitude={exactLatitude}
+                        longitude={exactLongitude}
+                        interactive={false}
+                        zoom={15}
+                        className="rahman-preview-map"
+                        ariaLabel={language === "ar" ? "معاينة الدبوس الدقيق على الخريطة" : "Exact pin map preview"}
+                      />
+                    </div>
+                  ) : (
+                    <p className="rahman-preview-pin-empty">
+                      {language === "ar"
+                        ? "حدد موقع المائدة أعلاه لعرض الدبوس الدقيق هنا."
+                        : "Select a location to preview the exact pin on the map."}
+                    </p>
+                  )
+                )}
                 {kind !== "rahman" && <div className="juice-capacity-row">
                   <span className="juice-capacity-avail">
                     {kind === "seat"

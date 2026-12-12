@@ -1,11 +1,9 @@
-/// <reference types="google.maps" />
-
 import { useEffect, useState } from "react";
 import { Link, useParams } from "wouter";
 import { useAuth } from "@clerk/react";
 import type { MarketplaceListing } from "../lib/account";
 import { cancelListing, getMyListings, getPublicRahmanTable, updateRahmanServiceStatus } from "../lib/api";
-import { loadGoogleMaps } from "./googleMaps";
+import { RahmanPinMap } from "./RahmanPinMap";
 
 type Language = "en" | "ar";
 const messages = {
@@ -32,21 +30,25 @@ const messages = {
 } as const;
 
 function RahmanMap({ listing, language }: { listing: MarketplaceListing; language: Language }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    let marker: google.maps.Marker | undefined;
-    let alive = true;
-    loadGoogleMaps().then(() => {
-      if (!alive || listing.latitude == null || listing.longitude == null) return;
-      const element = document.getElementById("rahman-detail-map");
-      if (!element) return;
-      const position = { lat: listing.latitude, lng: listing.longitude };
-      const map = new google.maps.Map(element, { center: position, zoom: 16, mapTypeControl: false, streetViewControl: false });
-      marker = new google.maps.Marker({ map, position, title: listing.public_place_name || listing.table_name || "Rahman table" });
-    }).catch(() => setFailed(true));
-    return () => { alive = false; marker?.setMap(null); };
-  }, [listing]);
-  return <div className="rahman-detail-map-wrap"><div id="rahman-detail-map" className="rahman-detail-map" role="application" aria-label={messages[language].publicPin} />{failed && <p role="status">{messages[language].mapUnavailable}</p>}</div>;
+  if (listing.latitude == null || listing.longitude == null) {
+    return (
+      <div className="rahman-detail-map-wrap">
+        <p role="status">{messages[language].mapUnavailable}</p>
+      </div>
+    );
+  }
+  return (
+    <div className="rahman-detail-map-wrap">
+      <RahmanPinMap
+        latitude={listing.latitude}
+        longitude={listing.longitude}
+        interactive
+        zoom={16}
+        className="rahman-detail-map"
+        ariaLabel={messages[language].publicPin}
+      />
+    </div>
+  );
 }
 
 export function RahmanTableDetail({ language, setLanguage }: { language: Language; setLanguage: (language: Language) => void }) {

@@ -17,7 +17,11 @@ import {
   updateRahmanServiceStatus,
 } from "./listing-service";
 import { BookingError, createBooking, transitionBooking } from "./booking-service";
-import { resolveApproximateLocation } from "./location-resolver";
+import {
+  geocodeExactAddress,
+  resolveApproximateLocation,
+  resolveExactLocation,
+} from "./location-resolver";
 import {
   resolveLocalSunsetTime,
   SunsetResolutionError,
@@ -55,6 +59,14 @@ function locationLookupWaitSeconds(ip: string): number {
 const resolveLocationSchema = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
+  language: z.enum(["en", "ar"]).default("en"),
+}).strict();
+
+const geocodeExactAddressSchema = z.object({
+  streetAddress: z.string().trim().min(1).max(240),
+  city: z.string().trim().min(1).max(120),
+  region: z.string().trim().min(1).max(120),
+  country: z.string().trim().min(1).max(120),
   language: z.enum(["en", "ar"]).default("en"),
 }).strict();
 
@@ -235,6 +247,64 @@ export function createListingsRouter(dependencies: MarketplaceDependencies) {
         return response.status(502).json({
           code: "location_lookup_failed",
           error: "We could not determine your neighborhood automatically. Please enter it manually.",
+        });
+      }
+      response.json(resolved);
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
+
+  router.post("/resolve-exact-location", async (request, response) => {
+    try {
+      const parsed = resolveLocationSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return sendValidationError(response, "Provide valid coordinates.");
+      }
+      const waitSeconds = locationLookupWaitSeconds(request.ip || request.socket.remoteAddress || "unknown");
+      if (waitSeconds > 0) {
+        response.setHeader("Retry-After", String(waitSeconds));
+        return response.status(429).json({
+          code: "location_lookup_rate_limited",
+          error: "Too many location lookups. Please wait a moment and try again.",
+        });
+      }
+      const resolved = await resolveExactLocation(
+        parsed.data.latitude,
+        parsed.data.longitude,
+        parsed.data.language,
+      );
+      if (!resolved) {
+        return response.status(502).json({
+          code: "location_lookup_failed",
+          error: "We could not turn your device location into a street address. Please enter the address manually.",
+        });
+      }
+      response.json(resolved);
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
+
+  router.post("/geocode-exact-address", async (request, response) => {
+    try {
+      const parsed = geocodeExactAddressSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return sendValidationError(response, "Enter a street address, city, administrative region, and country.");
+      }
+      const waitSeconds = locationLookupWaitSeconds(request.ip || request.socket.remoteAddress || "unknown");
+      if (waitSeconds > 0) {
+        response.setHeader("Retry-After", String(waitSeconds));
+        return response.status(429).json({
+          code: "location_lookup_rate_limited",
+          error: "Too many location lookups. Please wait a moment and try again.",
+        });
+      }
+      const resolved = await geocodeExactAddress(parsed.data);
+      if (!resolved) {
+        return response.status(404).json({
+          code: "address_not_found",
+          error: "We could not find this address. Add more detail or check the spelling.",
         });
       }
       response.json(resolved);

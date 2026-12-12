@@ -140,3 +140,16 @@ export interface RahmanTableInput extends OfferBaseInput {
   longitude: number;
   expectedWalkInCount: number;
 }
+
+export interface ResolvedExactLocation {
+  streetAddress: string;
+  areaName: string;
+  city: string;
+  region: string;
+  country: string;
+  countryCode: string;
+  areaPlaceId: string;
+  displayName: string;
+  latitude: number;
+  longitude: number;
+}

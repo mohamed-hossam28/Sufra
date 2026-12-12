@@ -5,6 +5,7 @@ import type {
   MarketplaceListing,
   MealOfferInput,
   RahmanTableInput,
+  ResolvedExactLocation,
   SeatOfferInput,
   ParticipationEligibility,
   ProfileInput,
@@ -123,6 +124,30 @@ export function resolveApproximateLocation(input: {
   language: "en" | "ar";
 }): Promise<ResolvedApproximateLocation> {
   return request<ResolvedApproximateLocation>("/api/listings/resolve-location", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function resolveExactLocation(input: {
+  latitude: number;
+  longitude: number;
+  language: "en" | "ar";
+}): Promise<ResolvedExactLocation> {
+  return request<ResolvedExactLocation>("/api/listings/resolve-exact-location", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function geocodeExactAddress(input: {
+  streetAddress: string;
+  city: string;
+  region: string;
+  country: string;
+  language: "en" | "ar";
+}): Promise<ResolvedExactLocation> {
+  return request<ResolvedExactLocation>("/api/listings/geocode-exact-address", {
     method: "POST",
     body: JSON.stringify(input),
   });
