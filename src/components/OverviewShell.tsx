@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useClerk } from "@clerk/react";
+import { Lottie } from "lottie-react";
 import { Link, Redirect, useLocation } from "wouter";
 import type { AccountSnapshot } from "../lib/account";
 import { ApiError, fetchHealth, getAccount } from "../lib/api";
+import sunAnimation from "../assets/sun-appears-then-sets.json";
 
 export type OverviewView = "explore" | "requests" | "chat" | "publish" | "review";
 type OfferType = "seats" | "meals" | "rahman";
@@ -519,6 +521,7 @@ export function OverviewShell({
   };
 
   if (loading) {
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     return (
       <div className="juice-state-page" data-testid="overview-loading">
         <header className="site-header">
@@ -537,11 +540,24 @@ export function OverviewShell({
           </div>
         </header>
         <main className="juice-state-main" aria-live="polite" aria-busy="true">
-          <section className="juice-state-card">
-            <h1>{t.loading_title}</h1>
+          <section className="juice-state-card juice-loading-card">
+            <h1 className="sr-only">{t.loading_title}</h1>
+            {prefersReducedMotion ? (
+              <img
+                className="juice-loading-logo"
+                src="/sufra-logo.svg"
+                alt="Sufra"
+              />
+            ) : (
+              <Lottie
+                className="juice-loading-animation"
+                src={sunAnimation}
+                autoplay
+                loop
+                aria-hidden="true"
+              />
+            )}
             <p>{t.loading_desc}</p>
-            <div className="skeleton skeleton-line" style={{ width: "68%", marginInline: "auto" }} />
-            <div className="skeleton skeleton-line" style={{ width: "44%", marginInline: "auto" }} />
           </section>
         </main>
       </div>

@@ -1333,6 +1333,24 @@ html[dir="rtl"] .intro-screen.is-docking .intro-stage {
   margin: 0 0 22px;
   color: var(--ink-secondary);
 }
+.juice-loading-card {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 20px 28px;
+}
+.juice-loading-animation {
+  width: min(240px, 60vw);
+  height: min(240px, 60vw);
+  margin: 0 auto 8px;
+}
+.juice-loading-logo {
+  display: block;
+  width: min(180px, 52vw);
+  height: 110px;
+  object-fit: contain;
+  margin: 0 auto 18px;
+}
 
 @media (max-width: 1120px) {
   .juice-offers-grid {
