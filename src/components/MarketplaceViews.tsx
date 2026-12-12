@@ -21,36 +21,6 @@ import {
 
 export type Language = "en" | "ar";
 
-export const AREA_PRESETS = [
-  {
-    id: "nasr",
-    placeId: "ChIJN1t_tDeuEmsRUsoyG83frY4-nasr",
-    nameEn: "Nasr City",
-    nameAr: "مدينة نصر",
-    cityEn: "Cairo",
-    cityAr: "القاهرة",
-    countryCode: "EG",
-  },
-  {
-    id: "moqattam",
-    placeId: "ChIJN1t_tDeuEmsRUsoyG83frY4-moqattam",
-    nameEn: "Moqattam",
-    nameAr: "المقطم",
-    cityEn: "Cairo",
-    cityAr: "القاهرة",
-    countryCode: "EG",
-  },
-  {
-    id: "helio",
-    placeId: "ChIJN1t_tDeuEmsRUsoyG83frY4-heliopolis",
-    nameEn: "Heliopolis",
-    nameAr: "مصر الجديدة",
-    cityEn: "Cairo",
-    cityAr: "القاهرة",
-    countryCode: "EG",
-  },
-] as const;
-
 const SEAT_IMAGE = "https://tryjuice.ai/api/photos/6399b3e0-10b5-4a61-a94b-927629ac1b99/0.jpg";
 const MEAL_IMAGE = "https://tryjuice.ai/api/photos/6399b3e0-10b5-4a61-a94b-927629ac1b99/1.jpg";
 
@@ -144,8 +114,6 @@ const copy = {
     locationPermissionDenied: "Location permission was denied. You can enter your neighborhood manually below.",
     locationUnavailable: "Could not detect your approximate location. Please enter your neighborhood manually below.",
     locationTimeout: "Location lookup timed out. Please try again or enter your neighborhood manually.",
-    areaPreset: "Quick neighborhood preset",
-    customArea: "Custom area",
     areaName: "Approximate neighborhood / area",
     areaPlaceholder: "Example: Moqattam, Maadi, Nasr City",
     city: "City",
@@ -266,8 +234,6 @@ const copy = {
     locationPermissionDenied: "تم رفض إذن الموقع. يمكنك إدخال الحي يدوياً أدناه.",
     locationUnavailable: "تعذر تحديد موقعك التقريبي. يرجى إدخال الحي يدوياً أدناه.",
     locationTimeout: "انتهت مهلة تحديد الموقع. حاول مرة أخرى أو أدخل الحي يدوياً.",
-    areaPreset: "اختيار سريع للمنطقة",
-    customArea: "منطقة مخصصة",
     areaName: "الحي / المنطقة التقريبية",
     areaPlaceholder: "مثال: المقطم، المعادي، مدينة نصر",
     city: "المدينة",
@@ -1023,9 +989,8 @@ export function PublishOfferView({
 
   const [kind, setKind] = useState<"seat" | "meal">("seat");
   const [locationMode, setLocationMode] = useState<"location" | "manual">("location");
-  const [presetId, setPresetId] = useState<string>("moqattam");
   const [areaName, setAreaName] = useState("Moqattam");
-  const [areaPlaceId, setAreaPlaceId] = useState<string>(AREA_PRESETS[1].placeId);
+  const [areaPlaceId, setAreaPlaceId] = useState("manual:eg-cairo-moqattam");
   const [city, setCity] = useState("Cairo");
   const [countryCode, setCountryCode] = useState("EG");
   const [locating, setLocating] = useState(false);
@@ -1060,18 +1025,6 @@ export function PublishOfferView({
     return `manual:${slug || "custom-area"}`;
   }
 
-  function applyPreset(id: string) {
-    setPresetId(id);
-    setLocationError("");
-    setLocationStatus("");
-    const preset = AREA_PRESETS.find((item) => item.id === id);
-    if (!preset) return;
-    setAreaName(language === "ar" ? preset.nameAr : preset.nameEn);
-    setAreaPlaceId(preset.placeId);
-    setCity(language === "ar" ? preset.cityAr : preset.cityEn);
-    setCountryCode(preset.countryCode);
-  }
-
   function handleShareApproximateLocation() {
     setLocationMode("location");
     setLocationError("");
@@ -1094,7 +1047,6 @@ export function PublishOfferView({
             longitude: approxLng,
             language,
           });
-          setPresetId("custom");
           setAreaName(resolved.areaName);
           setCity(resolved.city);
           setCountryCode(resolved.countryCode);
@@ -1322,24 +1274,6 @@ export function PublishOfferView({
               </div>
             )}
 
-            {locationMode === "manual" && (
-              <div className="juice-form-field">
-                <label htmlFor="pub-preset">{t.areaPreset}</label>
-                <select
-                  id="pub-preset"
-                  value={presetId}
-                  onChange={(event) => applyPreset(event.target.value)}
-                >
-                  {AREA_PRESETS.map((preset) => (
-                    <option key={preset.id} value={preset.id}>
-                      {language === "ar" ? `${preset.nameAr}، ${preset.cityAr}` : `${preset.nameEn}, ${preset.cityEn}`}
-                    </option>
-                  ))}
-                  <option value="custom">{t.customArea}</option>
-                </select>
-              </div>
-            )}
-
             <div className="juice-form-field">
               <label htmlFor="pub-area">{t.areaName}</label>
               <input
@@ -1350,7 +1284,6 @@ export function PublishOfferView({
                 value={areaName}
                 onChange={(event) => {
                   const nextArea = event.target.value;
-                  setPresetId("custom");
                   setAreaName(nextArea);
                   setAreaPlaceId(buildManualPlaceId(nextArea, city, countryCode));
                 }}
@@ -1368,7 +1301,6 @@ export function PublishOfferView({
                   value={city}
                   onChange={(event) => {
                     const nextCity = event.target.value;
-                    setPresetId("custom");
                     setCity(nextCity);
                     setAreaPlaceId(buildManualPlaceId(areaName, nextCity, countryCode));
                   }}
@@ -1384,7 +1316,6 @@ export function PublishOfferView({
                   value={countryCode}
                   onChange={(event) => {
                     const nextCountry = event.target.value.toUpperCase();
-                    setPresetId("custom");
                     setCountryCode(nextCountry);
                     setAreaPlaceId(buildManualPlaceId(areaName, city, nextCountry));
                   }}
