@@ -1,7 +1,6 @@
 /// <reference types="google.maps" />
 
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
 import { loadGoogleMaps } from "./googleMaps";
 import "./RahmanPlacePicker.css";
 
@@ -20,10 +19,12 @@ export function RahmanPlacePicker({
   language,
   onPlace,
   onPin,
+  onClear,
 }: {
   language: Language;
   onPlace: (place: PlaceDetails) => void;
   onPin: (latitude: number, longitude: number) => void;
+  onClear: () => void;
 }) {
   const isArabic = language === "ar";
   const [method, setMethod] = useState<"device" | "manual">("device");
@@ -47,8 +48,10 @@ export function RahmanPlacePicker({
   const mapInstanceRef = useRef<google.maps.Map | null>(null);
   const onPlaceRef = useRef(onPlace);
   const onPinRef = useRef(onPin);
+  const onClearRef = useRef(onClear);
   onPlaceRef.current = onPlace;
   onPinRef.current = onPin;
+  onClearRef.current = onClear;
 
   const copy = isArabic ? {
     device: "استخدام موقع الجهاز",
@@ -71,6 +74,7 @@ export function RahmanPlacePicker({
     mapFailed: "تعذر تحميل الخريطة. يمكنك إدخال العنوان أعلاه وتحديده؛ ستظل بيانات الموقع الدقيقة مطلوبة قبل النشر.",
     retry: "إعادة تحميل الخريطة",
     locateFailed: "تعذر الحصول على موقع الجهاز. تحقق من إذن الموقع أو أدخل العنوان يدوياً.",
+    geoAddressFallback: "تم تحديد إحداثيات الجهاز، لكن تعذر تحويلها إلى عنوان. أدخل عنوان الشارع والمدينة والمنطقة والدولة لتأكيد الدبوس.",
     addressFailed: "تعذر العثور على هذا العنوان. أضف تفاصيل أكثر أو تحقق من كتابته.",
     addressRequired: "أدخل عنوان الشارع والمدينة والمنطقة الإدارية والدولة.",
     latitude: "خط العرض",
@@ -100,6 +104,7 @@ export function RahmanPlacePicker({
     mapFailed: "The map could not load. Enter the address above and locate it; exact location details are still required before publishing.",
     retry: "Retry map",
     locateFailed: "Could not get your device location. Check location permission or enter the address manually.",
+    geoAddressFallback: "Device coordinates were found, but the address lookup failed. Enter the street, city, region, and country to confirm the pin.",
     addressFailed: "We couldn’t find this address. Add more detail or check the spelling.",
     addressRequired: "Enter a street address, city, administrative region, and country.",
     latitude: "Latitude",
@@ -185,8 +190,7 @@ export function RahmanPlacePicker({
     setGeocodedLocation(response.results, result.geometry.location, manualCity);
   }
 
-  function handleManualSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function handleManualSubmit() {
     const street = address.trim();
     const city = manualCity.trim();
     const region = manualRegion.trim();
@@ -197,6 +201,7 @@ export function RahmanPlacePicker({
     }
     setManualError("");
     setGeoError("");
+    setStatus("");
     setBusy(true);
     void geocodeAddress([street, city, region, country].join(", "))
       .catch(() => {
@@ -206,8 +211,12 @@ export function RahmanPlacePicker({
       .finally(() => setBusy(false));
   }
 
-  function handleCoordinateFallback(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function invalidateCurrentPin() {
+    setStatus("");
+    onClearRef.current();
+  }
+
+  function handleCoordinateFallback() {
     if (!address.trim() || !manualCity.trim() || !manualRegion.trim() || !manualCountry.trim()) {
       setManualError(copy.addressRequired);
       return;
@@ -257,6 +266,7 @@ export function RahmanPlacePicker({
   }
 
   function handleCurrentLocation() {
+    invalidateCurrentPin();
     setGeoError("");
     setManualError("");
     if (!navigator.geolocation) {
@@ -278,7 +288,30 @@ export function RahmanPlacePicker({
           const point = new google.maps.LatLng(coords.latitude, coords.longitude);
           setGeocodedLocation(response.results, point);
         } catch {
-          setGeoError(copy.addressFailed);
+          setAddress("");
+          setManualCity("");
+          setManualRegion("");
+          setManualCountry("");
+          onPinRef.current(coords.latitude, coords.longitude);
+          if (mapInstanceRef.current) {
+            const position = { lat: coords.latitude, lng: coords.longitude };
+            mapInstanceRef.current.setCenter(position);
+            mapInstanceRef.current.setZoom(17);
+            markerRef.current?.setMap(null);
+            markerRef.current = new google.maps.Marker({
+              map: mapInstanceRef.current,
+              position,
+              draggable: true,
+            });
+            markerRef.current.addListener("dragend", (event: google.maps.MapMouseEvent) => {
+              if (event.latLng) onPinRef.current(event.latLng.lat(), event.latLng.lng());
+            });
+          }
+          setManualLatitude(String(coords.latitude));
+          setManualLongitude(String(coords.longitude));
+          setCoordinateFallback(true);
+          setMethod("manual");
+          setGeoError(copy.geoAddressFallback);
         } finally {
           setBusy(false);
         }
@@ -335,10 +368,10 @@ export function RahmanPlacePicker({
       <p>{copy.publicWarning}</p>
     </div>
     <div className="rahman-location-methods" role="group" aria-label={isArabic ? "طريقة تحديد الموقع" : "Location method"}>
-      <button type="button" aria-pressed={method === "device"} className={method === "device" ? "active" : ""} onClick={() => { setMethod("device"); setGeoError(""); }}>
+      <button type="button" aria-pressed={method === "device"} className={method === "device" ? "active" : ""} onClick={() => { setMethod("device"); setGeoError(""); invalidateCurrentPin(); }}>
         <span className="rahman-method-index">01</span><span>{copy.device}</span>
       </button>
-      <button type="button" aria-pressed={method === "manual"} className={method === "manual" ? "active" : ""} onClick={() => { setMethod("manual"); setManualError(""); }}>
+      <button type="button" aria-pressed={method === "manual"} className={method === "manual" ? "active" : ""} onClick={() => { setMethod("manual"); setManualError(""); invalidateCurrentPin(); }}>
         <span className="rahman-method-index">02</span><span>{copy.manual}</span>
       </button>
     </div>
@@ -348,21 +381,21 @@ export function RahmanPlacePicker({
         {busy ? copy.locating : copy.useDevice}
       </button>
       {geoError && <p className="form-error" role="alert">{geoError}</p>}
-    </div> : <form className="rahman-address-form" onSubmit={handleManualSubmit}>
-      <label><span>{copy.street}</span><input required autoComplete="street-address" value={address} placeholder={copy.streetPlaceholder} onChange={(event) => setAddress(event.target.value)} /></label>
-      <label><span>{copy.city}</span><input required autoComplete="address-level2" value={manualCity} onChange={(event) => setManualCity(event.target.value)} /></label>
-      <label><span>{copy.region}</span><small>{copy.regionHint}</small><input required autoComplete="address-level1" value={manualRegion} onChange={(event) => setManualRegion(event.target.value)} /></label>
-      <label><span>{copy.country}</span><input required autoComplete="country-name" value={manualCountry} placeholder={copy.countryPlaceholder} onChange={(event) => setManualCountry(event.target.value)} /></label>
-      <button type="submit" className="juice-btn-primary" disabled={busy}>{busy ? copy.geocoding : copy.geocode}</button>
+    </div> : <div className="rahman-address-form" role="group" aria-label={copy.manual}>
+      <label><span>{copy.street}</span><input required autoComplete="street-address" value={address} placeholder={copy.streetPlaceholder} onChange={(event) => { setAddress(event.target.value); invalidateCurrentPin(); }} /></label>
+      <label><span>{copy.city}</span><input required autoComplete="address-level2" value={manualCity} onChange={(event) => { setManualCity(event.target.value); invalidateCurrentPin(); }} /></label>
+      <label><span>{copy.region}</span><small>{copy.regionHint}</small><input required autoComplete="address-level1" value={manualRegion} onChange={(event) => { setManualRegion(event.target.value); invalidateCurrentPin(); }} /></label>
+      <label><span>{copy.country}</span><input required autoComplete="country-name" value={manualCountry} placeholder={copy.countryPlaceholder} onChange={(event) => { setManualCountry(event.target.value); invalidateCurrentPin(); }} /></label>
+      <button type="button" className="juice-btn-primary" disabled={busy} onClick={handleManualSubmit}>{busy ? copy.geocoding : copy.geocode}</button>
       {manualError && <p className="form-error" role="alert">{manualError}</p>}
-    </form>}
-    {coordinateFallback && method === "manual" && <form className="rahman-coordinate-fallback" onSubmit={handleCoordinateFallback}>
+    </div>}
+    {coordinateFallback && method === "manual" && !status && <div className="rahman-coordinate-fallback" role="group" aria-label={copy.useCoordinates}>
       <p>{isArabic ? "تعذر تحويل العنوان إلى دبوس تلقائياً. أدخل إحداثيات نقطة الوصول العامة لإكمال النشر." : "The address could not be converted to a pin automatically. Enter the public arrival point coordinates to continue."}</p>
       <label><span>{copy.countryCode}</span><input required maxLength={2} autoCapitalize="characters" value={manualCountryCode} onChange={(event) => setManualCountryCode(event.target.value.toUpperCase())} /></label>
       <label><span>{copy.latitude}</span><input required type="number" step="any" min={-90} max={90} value={manualLatitude} onChange={(event) => setManualLatitude(event.target.value)} /></label>
       <label><span>{copy.longitude}</span><input required type="number" step="any" min={-180} max={180} value={manualLongitude} onChange={(event) => setManualLongitude(event.target.value)} /></label>
-      <button type="submit" className="juice-btn-secondary">{copy.useCoordinates}</button>
-    </form>}
+      <button type="button" className="juice-btn-secondary" onClick={handleCoordinateFallback}>{copy.useCoordinates}</button>
+    </div>}
     {status && <p className="juice-location-status rahman-location-result" role="status">{copy.statusPrefix}{status}</p>}
     {mapError && <div className="form-error rahman-map-error" role="alert">{mapError}<button type="button" className="retry-button" onClick={() => { setMapError(""); setMapReady(false); mapInstanceRef.current = null; setRetryCount((count) => count + 1); }}> {copy.retry}</button></div>}
     <div ref={mapRef} className={`rahman-publish-map${mapReady ? " is-ready" : ""}`} role="application" aria-label={isArabic ? "خريطة موقع المائدة العام" : "Public table location map"} />

@@ -75,6 +75,8 @@ const copy = {
     household: "Household details",
     householdExample: "Example: A family of four with two parents, a 16-year-old son, and a 17-year-old daughter.",
     householdExampleContent: "A family of four with two parents, a 16-year-old son, and a 17-year-old daughter.",
+    tableDescriptionExample: "Example: Join our open iftar for dates, water, and a shared meal. Please use the public entrance and follow the volunteer signs.",
+    tableDescriptionExampleContent: "Join our open iftar for dates, water, and a shared meal. Please use the public entrance and follow the volunteer signs.",
     description: "Offer description",
     descriptionExample: "Example: Join us for a homemade iftar with dates, a shared family meal, and friendly conversation.",
     descriptionExampleContent: "Join us for a homemade iftar with dates, a shared family meal, and friendly conversation.",
@@ -212,6 +214,8 @@ const copy = {
     household: "تفاصيل الأسرة المضيفة",
     householdExample: "مثال: أسرة من أربعة أفراد، والدان وابن يبلغ ١٦ عاماً وابنة تبلغ ١٧ عاماً.",
     householdExampleContent: "أسرة من أربعة أفراد، والدان وابن يبلغ ١٦ عاماً وابنة تبلغ ١٧ عاماً.",
+    tableDescriptionExample: "مثال: ندعوكم إلى إفطار مفتوح يتضمن التمر والماء ووجبة مشتركة. يرجى الدخول من المدخل العام واتباع الإرشادات.",
+    tableDescriptionExampleContent: "ندعوكم إلى إفطار مفتوح يتضمن التمر والماء ووجبة مشتركة. يرجى الدخول من المدخل العام واتباع الإرشادات.",
     description: "وصف العرض",
     descriptionExample: "مثال: يسعدنا انضمامك إلى إفطار منزلي نتشارك فيه الطعام والتمر والحديث الودّي.",
     descriptionExampleContent: "يسعدنا انضمامك إلى إفطار منزلي نتشارك فيه الطعام والتمر والحديث الودّي.",
@@ -1407,6 +1411,11 @@ export function PublishOfferView({
 
             {kind === "rahman" ? <GeocodedRahmanPlacePicker
               language={language}
+              onClear={() => {
+                setPlaceSelected(false);
+                setExactLatitude(null);
+                setExactLongitude(null);
+              }}
               onPlace={(place) => {
                 setPlaceSelected(true);
                 setPublicPlaceName(place.name);
@@ -1582,7 +1591,29 @@ export function PublishOfferView({
           {kind === "rahman" && <div className="rahman-publish-fields">
             <div className="juice-form-field"><label htmlFor="rahman-table-name">{language === "ar" ? "اسم المائدة" : "Table name"}</label><input id="rahman-table-name" required maxLength={100} value={tableName} onChange={(event) => setTableName(event.target.value)} /></div>
             <div className="juice-form-field"><label htmlFor="rahman-count">{language === "ar" ? "العدد المتوقع للزوار" : "Expected walk-in count"}</label><input id="rahman-count" type="number" min={1} max={10000} required value={expectedWalkInCount} onChange={(event) => setExpectedWalkInCount(Math.min(10000, Math.max(1, Number(event.target.value) || 1)))} /></div>
-            <div className="juice-form-field"><label htmlFor="rahman-description">{language === "ar" ? "وصف المائدة" : "Table description"}</label><textarea id="rahman-description" rows={4} maxLength={2000} required value={tableDescription} onChange={(event) => setTableDescription(event.target.value)} /></div>
+            <div className="juice-form-field">
+              <div className="juice-field-heading-row">
+                <label htmlFor="rahman-description">{language === "ar" ? "وصف المائدة" : "Table description"}</label>
+                <button
+                  className="juice-example-button"
+                  type="button"
+                  aria-controls="rahman-description"
+                  onClick={() => setTableDescription(t.tableDescriptionExampleContent)}
+                >
+                  {t.useExample}
+                </button>
+              </div>
+              <textarea
+                id="rahman-description"
+                className="juice-publish-textarea"
+                rows={4}
+                maxLength={2000}
+                required
+                placeholder={t.tableDescriptionExample}
+                value={tableDescription}
+                onChange={(event) => setTableDescription(event.target.value)}
+              />
+            </div>
           </div>}
 
           {kind === "seat" && (
