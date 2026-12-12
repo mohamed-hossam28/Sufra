@@ -167,6 +167,8 @@ const copy = {
     offerUpdatedToast: "Offer updated.",
     offerCancelledToast: "Offer canceled. Publish a new offer for a different schedule.",
     actionError: "We could not complete this action. Please try again.",
+    requiredFields: "Complete the required fields before publishing.",
+    seatRequiredFields: "Add household details and an offer description before publishing an iftar seat.",
     publishedStatus: "Published",
     cancelledStatus: "Cancelled",
     availableShort: "Available",
@@ -308,6 +310,8 @@ const copy = {
     offerUpdatedToast: "تم تحديث العرض.",
     offerCancelledToast: "تم إلغاء العرض. انشر عرضاً جديداً لموعد مختلف.",
     actionError: "تعذر إكمال هذا الإجراء. حاول مرة أخرى.",
+    requiredFields: "أكمل الحقول المطلوبة قبل نشر العرض.",
+    seatRequiredFields: "أضف تفاصيل الأسرة ووصف العرض قبل نشر مقاعد الإفطار.",
     publishedStatus: "منشور",
     cancelledStatus: "ملغى",
     availableShort: "المتاح",
@@ -1371,7 +1375,19 @@ export function PublishOfferView({
       </div>
 
       <div className="juice-publish-grid">
-        <form className="juice-panel" onSubmit={handlePublish}>
+        <form
+          className="juice-panel"
+          onSubmit={handlePublish}
+          onInvalidCapture={(event) => {
+            const target = event.target as HTMLInputElement | HTMLTextAreaElement;
+            setError(
+              kind === "seat" &&
+                (target.id === "pub-household" || target.id === "pub-desc")
+                ? t.seatRequiredFields
+                : t.requiredFields,
+            );
+          }}
+        >
           <div className="juice-filter-chips" style={{ marginBottom: 20 }}>
             <button
               type="button"
