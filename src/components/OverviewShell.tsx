@@ -157,8 +157,16 @@ const i18n = {
     recovery_desc: "We could not safely connect this account to its existing Sufra profile. Please use account recovery to continue.",
     recovery_action: "Open account recovery",
     unverified_title: "Verify your email to continue",
-    unverified_desc: "Finish verifying your email address to access your Sufra overview.",
+    unverified_desc: "Finish verifying your email address to browse seat and meal offers, or explore public Rahman tables right away.",
     unverified_action: "Continue email verification",
+    browse_rahman_action: "Browse public Rahman tables",
+    incomplete_banner_title: "Complete your profile to participate",
+    incomplete_banner_desc: "You can browse nearby seat and meal offers now. Confirm 18+, gender, and status before requesting, volunteering, or publishing.",
+    incomplete_banner_cta: "Complete profile",
+    stopped_banner_title: "Your account is paused",
+    stopped_banner_desc: "You can still browse offers and read existing reservation chats. New requests and publishing are paused.",
+    stopped_banner_cta: "Review account status",
+    toast_stopped: "Your account is paused — open Account to request an access review",
     toast_location: "Location set to Nasr City, Cairo",
     toast_req_sent: "Request sent — published totals unchanged",
     toast_counter_accepted: "Counteroffer accepted",
@@ -274,8 +282,16 @@ const i18n = {
     recovery_desc: "لم نتمكن من ربط هذا الحساب بأمان بملف سُفرة الحالي. استخدم استرداد الحساب للمتابعة.",
     recovery_action: "بدء استرداد الحساب",
     unverified_title: "تحقق من بريدك الإلكتروني للمتابعة",
-    unverified_desc: "أكمل التحقق من بريدك الإلكتروني للوصول إلى نظرة عامة على سُفرة.",
+    unverified_desc: "أكمل التحقق من بريدك الإلكتروني لتصفح مقاعد الإفطار والوجبات، أو تصفح موائد الرحمن العامة الآن.",
     unverified_action: "متابعة التحقق من البريد",
+    browse_rahman_action: "تصفح موائد الرحمن العامة",
+    incomplete_banner_title: "أكمل ملفك الشخصي للمشاركة",
+    incomplete_banner_desc: "يمكنك تصفح عروض المقاعد والوجبات الآن. أكّد العمر (+18) والنوع والحالة قبل الطلب أو التطوع أو النشر.",
+    incomplete_banner_cta: "إكمال الملف",
+    stopped_banner_title: "حسابك متوقف مؤقتاً",
+    stopped_banner_desc: "لا يزال بإمكانك تصفح العروض وقراءة محادثاتك الحالية. الطلبات الجديدة والنشر متوقفة مؤقتاً.",
+    stopped_banner_cta: "مراجعة حالة الحساب",
+    toast_stopped: "حسابك متوقف مؤقتاً — افتح الحساب لطلب مراجعة الوصول",
     toast_location: "تم تحديث الموقع إلى مدينة نصر، القاهرة",
     toast_req_sent: "تم إرسال طلبك بنجاح — الإجمالي المنشور ثابت",
     toast_counter_accepted: "تم قبول العرض البديل",
@@ -523,6 +539,14 @@ export function OverviewShell({
   };
 
   const openDrawer = (offerId: OfferType) => {
+    if (snapshot?.state === "profile_incomplete") {
+      navigate(`/profile?returnTo=${encodeURIComponent(VIEW_PATHS[activeView])}`);
+      return;
+    }
+    if (snapshot && snapshot.state !== "unverified" && snapshot.account.accountStatus === "stopped") {
+      showToast(t.toast_stopped);
+      return;
+    }
     setDrawerOffer(offerId);
     setQty(1);
   };
@@ -611,7 +635,7 @@ export function OverviewShell({
 
   if (!snapshot) return null;
 
-  if (snapshot.state === "profile_incomplete") {
+  if (snapshot.state === "profile_incomplete" && activeView === "publish") {
     return <Redirect to={`/profile?returnTo=${encodeURIComponent(VIEW_PATHS[activeView])}`} />;
   }
 
@@ -637,12 +661,17 @@ export function OverviewShell({
           <section className="juice-state-card">
             <h1>{t.unverified_title}</h1>
             <p>{t.unverified_desc}</p>
-            <Link
-              href={`/sign-in/verify-email-address?returnTo=${encodeURIComponent("/profile")}`}
-              className="juice-btn-primary"
-            >
-              {t.unverified_action}
-            </Link>
+            <div className="juice-state-actions">
+              <Link
+                href={`/sign-in/verify-email-address?returnTo=${encodeURIComponent("/profile")}`}
+                className="juice-btn-primary"
+              >
+                {t.unverified_action}
+              </Link>
+              <Link href="/rahman-tables" className="juice-btn-secondary">
+                {t.browse_rahman_action}
+              </Link>
+            </div>
           </section>
         </main>
       </div>
@@ -650,8 +679,10 @@ export function OverviewShell({
   }
 
   const account = snapshot.account;
+  const isProfileIncomplete = snapshot.state === "profile_incomplete";
+  const isStopped = account.accountStatus === "stopped";
   const userInitial = account.publicCode.replace(/[^A-Z0-9]/gi, "").slice(-1) || "S";
-  const userStatusLabel = account.accountStatus === "stopped" ? t.paused_guest : t.verified_guest;
+  const userStatusLabel = isStopped ? t.paused_guest : t.verified_guest;
   const exploreHeading = `${t.explore_title_prefix} ${isAr ? selectedArea.nameAr : selectedArea.nameEn}`;
 
   return (
@@ -910,6 +941,31 @@ export function OverviewShell({
 
         {/* Main Content */}
         <main className="juice-content">
+          {isProfileIncomplete && (
+            <div className="juice-status-banner" data-testid="incomplete-profile-banner" role="status">
+              <div>
+                <strong>{t.incomplete_banner_title}</strong>
+                <p>{t.incomplete_banner_desc}</p>
+              </div>
+              <Link
+                href={`/profile?returnTo=${encodeURIComponent(VIEW_PATHS[activeView])}`}
+                className="juice-btn-primary"
+              >
+                {t.incomplete_banner_cta}
+              </Link>
+            </div>
+          )}
+          {isStopped && (
+            <div className="juice-status-banner is-stopped" data-testid="stopped-account-banner" role="status">
+              <div>
+                <strong>{t.stopped_banner_title}</strong>
+                <p>{t.stopped_banner_desc}</p>
+              </div>
+              <Link href="/account" className="juice-btn-secondary">
+                {t.stopped_banner_cta}
+              </Link>
+            </div>
+          )}
           {activeView === "explore" && (
             <section className="juice-view" aria-labelledby="explore-heading">
               <div className="juice-page-header">

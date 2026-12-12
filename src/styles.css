@@ -1333,6 +1333,51 @@ html[dir="rtl"] .intro-screen.is-docking .intro-stage {
   margin: 0 0 22px;
   color: var(--ink-secondary);
 }
+.juice-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+}
+.juice-status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: #fff8e4;
+  border: 1px solid #f0d791;
+  border-radius: 18px;
+  padding: 16px 20px;
+  margin-bottom: 22px;
+}
+.juice-status-banner.is-stopped {
+  background: #fdf3f2;
+  border-color: #ebc2bc;
+}
+.juice-status-banner strong {
+  display: block;
+  font-size: 15px;
+  margin-bottom: 4px;
+}
+.juice-status-banner p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+.juice-public-main {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 36px 24px 64px;
+}
+.juice-public-subtitle {
+  margin: 8px 0 0;
+  color: var(--ink-secondary);
+  max-width: 640px;
+}
+.juice-public-footer-cta {
+  margin-top: 28px;
+}
 .sr-only {
   position: absolute;
   width: 1px;
