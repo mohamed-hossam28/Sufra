@@ -1,4 +1,5 @@
 import express from "express";
+import type { Request } from "express";
 import { clerkMiddleware, getAuth } from "@clerk/express";
 import { publishableKeyFromHost } from "@clerk/shared/keys";
 import { createServer } from "node:http";
@@ -11,6 +12,7 @@ import {
 } from "./middlewares/clerkProxyMiddleware";
 import { createAccountRouter, getClerkIdentity } from "./account-routes";
 import { pool } from "./db";
+import { createBookingsRouter, createListingsRouter } from "./marketplace-routes";
 
 const app = express();
 const httpServer = createServer(app);
@@ -40,13 +42,15 @@ app.get("/api/health", async (_request, response) => {
     .json({ status: "ok", service: "sufra", database });
 });
 
-const accountRouter = createAccountRouter({
+const accountDependencies = {
   pool,
   sessionSecret: process.env.SESSION_SECRET,
-  getUserId: (request) => getAuth(request).userId,
+  getUserId: (request: Request) => getAuth(request).userId,
   getIdentity: getClerkIdentity,
-});
-app.use("/api/account", accountRouter);
+};
+app.use("/api/account", createAccountRouter(accountDependencies));
+app.use("/api/listings", createListingsRouter(accountDependencies));
+app.use("/api/bookings", createBookingsRouter(accountDependencies));
 
 app.use("/api", (_request, response) => {
   response.status(404).json({ code: "not_found", error: "API route not found." });

@@ -53,7 +53,7 @@ function publicState(account: AccountRow) {
   return { state, account: profile } as const;
 }
 
-async function getVerifiedAccount(
+export async function getVerifiedAccount(
   dependencies: AccountRouteDependencies,
   userId: string,
 ): Promise<{ identity: ClerkIdentity; account: AccountRow } | null> {

@@ -822,9 +822,21 @@ function ClerkProviderWithRoutes({
         <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="explore" basePath={basePath} /></Show>
         <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/overview${window.location.search}${window.location.hash}`)}`} /></Show>
       </Route>
+      <Route path="/offers">
+        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="explore" basePath={basePath} /></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/offers${window.location.search}${window.location.hash}`)}`} /></Show>
+      </Route>
+      <Route path="/bookings">
+        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="bookings" basePath={basePath} /></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/bookings${window.location.search}${window.location.hash}`)}`} /></Show>
+      </Route>
       <Route path="/requests">
-        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="requests" basePath={basePath} /></Show>
+        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="bookings" basePath={basePath} /></Show>
         <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/requests${window.location.search}${window.location.hash}`)}`} /></Show>
+      </Route>
+      <Route path="/host-inbox">
+        <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="inbox" basePath={basePath} /></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/host-inbox${window.location.search}${window.location.hash}`)}`} /></Show>
       </Route>
       <Route path="/messages">
         <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="chat" basePath={basePath} /></Show>
