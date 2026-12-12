@@ -4,6 +4,8 @@ import type {
   MarketplaceBooking,
   MarketplaceListing,
   MealOfferInput,
+  RahmanTableInput,
+  ResolvedExactLocation,
   SeatOfferInput,
   ParticipationEligibility,
   ProfileInput,
@@ -101,6 +103,10 @@ export function getListings(): Promise<{ listings: MarketplaceListing[] }> {
   return request("/api/listings");
 }
 
+export function getPublicRahmanTable(listingId: string): Promise<{ listing: MarketplaceListing }> {
+  return request(`/api/listings/${encodeURIComponent(listingId)}`);
+}
+
 export function getMyListings(): Promise<{ listings: MarketplaceListing[] }> {
   return request("/api/listings/mine");
 }
@@ -123,6 +129,30 @@ export function resolveApproximateLocation(input: {
   });
 }
 
+export function resolveExactLocation(input: {
+  latitude: number;
+  longitude: number;
+  language: "en" | "ar";
+}): Promise<ResolvedExactLocation> {
+  return request<ResolvedExactLocation>("/api/listings/resolve-exact-location", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function geocodeExactAddress(input: {
+  streetAddress: string;
+  city: string;
+  region: string;
+  country: string;
+  language: "en" | "ar";
+}): Promise<ResolvedExactLocation> {
+  return request<ResolvedExactLocation>("/api/listings/geocode-exact-address", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export function publishSeatOffer(input: SeatOfferInput): Promise<{ id: string }> {
   return request("/api/listings/seats", {
     method: "POST",
@@ -134,6 +164,23 @@ export function publishMealOffer(input: MealOfferInput): Promise<{ id: string }>
   return request("/api/listings/meals", {
     method: "POST",
     body: JSON.stringify(input),
+  });
+}
+
+export function publishRahmanTable(input: RahmanTableInput): Promise<{ id: string }> {
+  return request("/api/listings/rahman", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateRahmanServiceStatus(
+  listingId: string,
+  serviceStatus: "serving" | "full",
+): Promise<{ updated: true }> {
+  return request(`/api/listings/${encodeURIComponent(listingId)}/service-status`, {
+    method: "PATCH",
+    body: JSON.stringify({ serviceStatus }),
   });
 }
 

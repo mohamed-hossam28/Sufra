@@ -38,7 +38,7 @@ interface LockedAccount {
 
 interface LockedListing {
   id: string;
-  type: "seat" | "meal";
+  type: "seat" | "meal" | "rahman";
   status: string;
   owner_account_id: string;
   event_date: string;
@@ -122,12 +122,13 @@ async function lockAccountsInOrder(client: PoolClient, ids: string[]): Promise<L
 async function lockListing(client: PoolClient, listingId: string): Promise<LockedListing> {
   const result = await client.query<LockedListing>(
     `select l.id, l.type, l.status, l.owner_account_id, l.event_date, l.time_zone,
-            coalesce(s.start_time, m.pickup_start) as start_time,
-            coalesce(s.end_time, m.pickup_end) as end_time,
-            coalesce(s.capacity, m.capacity) as capacity
+            coalesce(s.start_time, m.pickup_start, r.serving_start) as start_time,
+            coalesce(s.end_time, m.pickup_end, r.serving_end) as end_time,
+            coalesce(s.capacity, m.capacity, r.expected_walk_in_count) as capacity
      from listing_registry l
      left join seat_offers s on s.listing_id = l.id
      left join meal_offers m on m.listing_id = l.id
+     left join rahman_tables r on r.listing_id = l.id
      where l.id = $1
      for update of l`,
     [listingId],
@@ -181,6 +182,13 @@ export async function createBooking(
     const requester = await lockAccount(client, requesterAccountId);
     assertEligible(requester);
     const listing = await lockListing(client, listingId);
+    if (listing.type === "rahman") {
+      throw new BookingError(
+        "Rahman tables are public walk-in events and do not accept seat requests.",
+        409,
+        "rahman_table_not_bookable",
+      );
+    }
     if (listing.owner_account_id === requesterAccountId) {
       throw new BookingError("You cannot book your own offer.", 409, "own_listing");
     }

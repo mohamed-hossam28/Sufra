@@ -24,9 +24,18 @@ import {
   OfferRequestDrawer,
   PublishOfferView,
 } from "./MarketplaceViews";
+import { SharedOffersMap } from "./PublicOffersPage";
+import { OfferAreaPicker } from "./OfferAreaPicker";
+import { resolveApproximateListingCenter } from "./googleMaps";
+import {
+  distanceBetweenKm,
+  filterMarketplaceListings,
+  formatDistanceFromSelectedArea,
+} from "../lib/listing-discovery";
+import type { ApproximateCenter, DiscoveryArea } from "../lib/listing-discovery";
 
 export type OverviewView = "explore" | "bookings" | "inbox" | "publish" | "chat" | "review";
-type OfferFilter = "all" | "seat" | "meal";
+type OfferFilter = "all" | "seat" | "meal" | "rahman";
 type Language = "en" | "ar";
 
 interface OverviewShellProps {
@@ -45,45 +54,6 @@ const VIEW_PATHS: Record<OverviewView, string> = {
   review: "/review",
 };
 
-const AREAS = [
-  {
-    id: "all",
-    nameEn: "All areas",
-    nameAr: "كل المناطق",
-    fullEn: "",
-    fullAr: "",
-    cityEn: "All published offers",
-    cityAr: "جميع العروض المنشورة",
-  },
-  {
-    id: "nasr",
-    nameEn: "Nasr City",
-    nameAr: "مدينة نصر",
-    fullEn: "Nasr City",
-    fullAr: "مدينة نصر",
-    cityEn: "Cairo, Egypt",
-    cityAr: "القاهرة، مصر",
-  },
-  {
-    id: "moqattam",
-    nameEn: "Moqattam",
-    nameAr: "المقطم",
-    fullEn: "Moqattam",
-    fullAr: "المقطم",
-    cityEn: "Cairo, Egypt",
-    cityAr: "القاهرة، مصر",
-  },
-  {
-    id: "helio",
-    nameEn: "Heliopolis",
-    nameAr: "مصر الجديدة",
-    fullEn: "Heliopolis",
-    fullAr: "مصر الجديدة",
-    cityEn: "Cairo, Egypt",
-    cityAr: "القاهرة، مصر",
-  },
-] as const;
-
 const i18n = {
   en: {
     nav_explore: "Offers",
@@ -96,6 +66,7 @@ const i18n = {
     published_totals: "Published live",
     seats_unit: "seats",
     meals_unit: "meals",
+    tables_unit: "tables",
     verified_guest: "Verified",
     paused_guest: "Paused",
     use_location: "All areas",
@@ -107,6 +78,10 @@ const i18n = {
     filter_all: "All offers",
     type_seats: "Iftar seats",
     type_meals: "Extra meals",
+    type_rahman: "Rahman tables",
+    date_filter: "Event date",
+    any_date: "Any date",
+    nearby_filter: "Include nearby areas in the same country",
     view_list: "List",
     view_map: "Map",
     map_legend_approx: "Approximate areas only · Private addresses are shared after confirmation",
@@ -153,6 +128,7 @@ const i18n = {
     published_totals: "المنشور حالياً",
     seats_unit: "مقاعد",
     meals_unit: "وجبات",
+    tables_unit: "موائد",
     verified_guest: "حساب موثق",
     paused_guest: "متوقف مؤقتاً",
     use_location: "كل المناطق",
@@ -164,6 +140,10 @@ const i18n = {
     filter_all: "كل العروض",
     type_seats: "مقاعد إفطار",
     type_meals: "وجبات إضافية",
+    type_rahman: "موائد الرحمن",
+    date_filter: "تاريخ الفعالية",
+    any_date: "كل التواريخ",
+    nearby_filter: "ضم المناطق القريبة في الدولة نفسها",
     view_list: "قائمة",
     view_map: "خريطة",
     map_legend_approx: "مناطق تقريبية فقط · لا يُشارك العنوان الخاص إلا بعد التأكيد",
@@ -229,13 +209,18 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
   const [hostInbox, setHostInbox] = useState<MarketplaceBooking[]>([]);
 
   const [areaQuery, setAreaQuery] = useState("");
-  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
-  const [filter, setFilter] = useState<OfferFilter>("all");
+  const [selectedArea, setSelectedArea] = useState<DiscoveryArea | null>(null);
+  const [includeNearby, setIncludeNearby] = useState(false);
+  const [areaCenters, setAreaCenters] = useState<Map<string, ApproximateCenter>>(new Map());
+  const [filter, setFilter] = useState<OfferFilter>(() => {
+    const value = new URLSearchParams(window.location.search).get("type");
+    return value === "seat" || value === "meal" || value === "rahman" ? value : "all";
+  });
+  const [eventDateFilter, setEventDateFilter] = useState(() => new URLSearchParams(window.location.search).get("date") || "");
   const [exploreMode, setExploreMode] = useState<"list" | "map">("list");
   const [drawerListing, setDrawerListing] = useState<MarketplaceListing | null>(null);
   const [toast, setToast] = useState("");
   const toastTimerRef = useRef<number | null>(null);
-  const searchGroupRef = useRef<HTMLDivElement | null>(null);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -300,29 +285,47 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
   }, [introPlaying]);
 
   useEffect(() => {
-    const handleOutsideClick = (event: MouseEvent) => {
-      if (searchGroupRef.current && !searchGroupRef.current.contains(event.target as Node)) {
-        setSuggestionsOpen(false);
-      }
-    };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setDrawerListing(null);
-        setSuggestionsOpen(false);
       }
     };
-    document.addEventListener("click", handleOutsideClick);
     document.addEventListener("keydown", handleKeyDown);
     return () => {
-      document.removeEventListener("click", handleOutsideClick);
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
 
+  useEffect(() => {
+    if (!selectedArea || !includeNearby) {
+      setAreaCenters(new Map());
+      return;
+    }
+    let canceled = false;
+    const candidates = listings.slice(0, 40);
+    void Promise.all(candidates.map(async (listing) => {
+      if (listing.type === "rahman" && listing.latitude !== null && listing.longitude !== null) {
+        return [listing.id, { lat: listing.latitude, lng: listing.longitude }] as const;
+      }
+      if (listing.type === "rahman") return [listing.id, null] as const;
+      return [listing.id, await resolveApproximateListingCenter(listing)] as const;
+    })).then((results) => {
+      if (canceled) return;
+      setAreaCenters(new Map(results.filter((entry): entry is readonly [string, ApproximateCenter] => entry[1] !== null)));
+    });
+    return () => { canceled = true; };
+  }, [includeNearby, listings, selectedArea]);
+
   const visibleOffers = useMemo(() => {
     const query = areaQuery.trim().toLowerCase();
-    return listings.filter((listing) => {
-      if (filter !== "all" && listing.type !== filter) return false;
+    const locationFiltered = filterMarketplaceListings(listings, {
+      kind: filter,
+      eventDate: eventDateFilter,
+      area: selectedArea,
+      includeNearby,
+      centers: areaCenters,
+    });
+    return locationFiltered.filter((listing) => {
       if (!query) return true;
       const haystack = [
         listing.area_name,
@@ -340,16 +343,18 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
         .toLowerCase();
       return haystack.includes(query);
     });
-  }, [areaQuery, filter, listings]);
+  }, [areaCenters, areaQuery, eventDateFilter, filter, includeNearby, listings, selectedArea]);
 
   const publishedTotals = useMemo(() => {
     let seats = 0;
     let meals = 0;
+    let tables = 0;
     for (const item of listings) {
       if (item.type === "seat") seats += item.published_capacity;
-      else meals += item.published_capacity;
+      else if (item.type === "meal") meals += item.published_capacity;
+      else tables += 1;
     }
-    return { seats, meals };
+    return { seats, meals, tables };
   }, [listings]);
 
   const activeBookingsCount = useMemo(
@@ -494,7 +499,9 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
   const isStopped = account.accountStatus === "stopped";
   const userInitial = account.publicCode.replace(/[^A-Z0-9]/gi, "").slice(-1) || "S";
   const userStatusLabel = isStopped ? t.paused_guest : t.verified_guest;
-  const exploreHeading = areaQuery.trim()
+  const exploreHeading = selectedArea
+    ? `${t.explore_title_near} ${selectedArea.areaName}, ${selectedArea.city}`
+    : areaQuery.trim()
     ? `${t.explore_title_near} ${areaQuery.trim()}`
     : t.explore_title_all;
 
@@ -608,6 +615,9 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
               <span>
                 {publishedTotals.meals} {t.meals_unit}
               </span>
+              <span>
+                {publishedTotals.tables} {t.tables_unit}
+              </span>
             </div>
           </div>
 
@@ -682,7 +692,7 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
 
         {/* Top Bar */}
         <header className="juice-topbar">
-          <div className="juice-search-group" ref={searchGroupRef}>
+          <div className="juice-search-group">
             <div className="juice-search-box">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
@@ -692,10 +702,8 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
                 type="text"
                 value={areaQuery}
                 placeholder={t.search_placeholder}
-                onFocus={() => setSuggestionsOpen(true)}
                 onChange={(event) => {
                   setAreaQuery(event.target.value);
-                  setSuggestionsOpen(true);
                   if (activeView !== "explore") goToView("explore");
                 }}
                 aria-label={t.search_aria}
@@ -703,33 +711,14 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
               />
             </div>
 
-            {suggestionsOpen && (
-              <div className="juice-search-suggestions">
-                {AREAS.map((area) => (
-                  <button
-                    key={area.id}
-                    type="button"
-                    className="juice-suggestion-item"
-                    onClick={() => {
-                      setAreaQuery(isAr ? area.fullAr : area.fullEn);
-                      setSuggestionsOpen(false);
-                      if (activeView !== "explore") goToView("explore");
-                    }}
-                  >
-                    <span>{isAr ? area.nameAr : area.nameEn}</span>
-                    <span className="juice-suggestion-sub">{isAr ? area.cityAr : area.cityEn}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {areaQuery && (
+            {(areaQuery || selectedArea) && (
               <button
                 type="button"
                 className="juice-btn-ghost"
                 onClick={() => {
                   setAreaQuery("");
-                  setSuggestionsOpen(false);
+                  setSelectedArea(null);
+                  setIncludeNearby(false);
                   showToast(t.toast_all_areas);
                 }}
               >
@@ -808,6 +797,17 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
                 <span className="juice-preview-pill">{t.live_pill(visibleOffers.length)}</span>
               </div>
 
+              <OfferAreaPicker
+                language={language}
+                selectedArea={selectedArea}
+                onSelect={(area) => { setSelectedArea(area); setIncludeNearby(false); }}
+                onClear={() => { setSelectedArea(null); setIncludeNearby(false); }}
+              />
+              {selectedArea && selectedArea.latitude !== undefined && selectedArea.longitude !== undefined && <label className="nearby-area-toggle">
+                <input type="checkbox" checked={includeNearby} onChange={(event) => setIncludeNearby(event.target.checked)} />
+                <span>{t.nearby_filter}</span>
+              </label>}
+
               <div className="juice-controls-row">
                 <div className="juice-filter-chips" role="tablist" aria-label="Offer categories">
                   <button
@@ -839,7 +839,21 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
                     <span className="juice-chip-dot" style={{ background: "var(--plum)" }} />
                     <span>{t.type_meals}</span>
                   </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={filter === "rahman"}
+                    className={`juice-chip${filter === "rahman" ? " active" : ""}`}
+                    onClick={() => setFilter("rahman")}
+                  >
+                    <span className="juice-chip-dot" style={{ background: "var(--forest)" }} />
+                    <span>{t.type_rahman}</span>
+                  </button>
                 </div>
+
+                <label className="overview-date-filter">{t.date_filter}
+                  <input type="date" value={eventDateFilter} onChange={(event) => setEventDateFilter(event.target.value)} />
+                </label>
 
                 <div className="juice-view-toggle">
                   <button
@@ -875,29 +889,40 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
               {exploreMode === "list" ? (
                 visibleOffers.length > 0 ? (
                   <div className="juice-offers-grid">
-                    {visibleOffers.map((listing) => (
-                      <OfferCard
+                    {visibleOffers.map((listing) => {
+                      const center = areaCenters.get(listing.id);
+                      const distanceLabel = selectedArea?.latitude !== undefined && selectedArea.longitude !== undefined && includeNearby && center && listing.type !== "rahman"
+                        ? formatDistanceFromSelectedArea(distanceBetweenKm(
+                          { lat: selectedArea.latitude, lng: selectedArea.longitude },
+                          center,
+                        ), language)
+                        : undefined;
+                      return <OfferCard
                         key={listing.id}
                         listing={listing}
                         language={language}
                         isOwn={listing.host_public_code === account.publicCode}
+                        distanceLabel={distanceLabel}
                         onRequest={handleOpenRequestDrawer}
                         onManageOwn={() => goToView("publish")}
-                      />
-                    ))}
+                      />;
+                    })}
                   </div>
                 ) : (
                   <div className="juice-empty-state" data-testid="explore-empty-state">
                     <h2>{t.empty_title}</h2>
                     <p>{t.empty_desc}</p>
                     <div className="juice-state-actions" style={{ justifyContent: "center" }}>
-                      {(filter !== "all" || areaQuery) && (
+                      {(filter !== "all" || areaQuery || selectedArea || eventDateFilter) && (
                         <button
                           type="button"
                           className="juice-btn-secondary"
                           onClick={() => {
                             setFilter("all");
                             setAreaQuery("");
+                            setSelectedArea(null);
+                            setIncludeNearby(false);
+                            setEventDateFilter("");
                           }}
                         >
                           {t.empty_reset}
@@ -914,39 +939,7 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
                   </div>
                 )
               ) : (
-                <div className="juice-map-container" data-testid="explore-map-view">
-                  <div className="juice-map-grid" />
-                  <div
-                    className="juice-map-road"
-                    style={{ top: "42%", left: "-5%", width: "110%", height: "14px", transform: "rotate(-6deg)" }}
-                  />
-                  <div
-                    className="juice-map-road"
-                    style={{ top: "-5%", left: "54%", width: "14px", height: "110%", transform: "rotate(12deg)" }}
-                  />
-                  {visibleOffers.slice(0, 8).map((listing, index) => {
-                    const top = 26 + ((index * 19) % 48);
-                    const left = 22 + ((index * 23) % 58);
-                    return (
-                      <button
-                        key={listing.id}
-                        type="button"
-                        className={`juice-map-pin ${listing.type === "seat" ? "juice-type-seats" : "juice-type-meals"}`}
-                        style={{ top: `${top}%`, left: `${left}%` }}
-                        onClick={() => {
-                          if (listing.host_public_code === account.publicCode) goToView("publish");
-                          else handleOpenRequestDrawer(listing);
-                        }}
-                      >
-                        <span>
-                          {listing.area_name} · {listing.available_quantity}{" "}
-                          {listing.type === "seat" ? t.seats_unit : t.meals_unit}
-                        </span>
-                      </button>
-                    );
-                  })}
-                  <div className="juice-map-legend">{t.map_legend_approx}</div>
-                </div>
+                <div data-testid="explore-map-view"><SharedOffersMap listings={visibleOffers} language={language} /></div>
               )}
             </section>
           )}

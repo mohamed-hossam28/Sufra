@@ -435,6 +435,106 @@ html[dir="rtl"] .intro-screen.is-docking .intro-stage {
   letter-spacing: 0.01em;
 }
 
+/* Public shared offers and Rahman table surfaces */
+.public-offers-main,
+.rahman-detail-main {
+  width: min(1160px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 42px 0 76px;
+}
+.public-offers-main .juice-page-header { align-items: flex-end; }
+.public-offers-main .juice-public-subtitle { max-width: 680px; margin: 10px 0 0; color: var(--ink-secondary); }
+.public-date-filter,
+.overview-date-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.public-date-filter input,
+.overview-date-filter input {
+  min-height: 42px;
+  padding: 8px 11px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  color: var(--ink-primary);
+  background: var(--bg-surface);
+}
+.public-google-map { padding: 0; overflow: hidden; }
+.public-google-map > div[role="application"] { width: 100%; height: min(62vh, 560px); min-height: 360px; }
+.public-google-map .juice-map-legend { position: relative; margin: 0; padding: 12px 16px; background: var(--bg-surface); }
+.public-map-surface { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; align-items: start; }
+.approximate-area-list { padding: 18px; border: 1px solid var(--border-soft); border-radius: 18px; background: var(--bg-surface); }
+.approximate-area-list h2 { margin: 0 0 12px; font-size: 16px; }
+.approximate-area-list ul { list-style: none; margin: 0; padding: 0; }
+.approximate-area-list li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--border-soft); }
+.approximate-area-list small { flex: 0 0 auto; color: var(--ink-muted); }
+.offer-area-picker { margin: 14px 0 8px; }
+.offer-area-search-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.offer-area-google-search { flex: 1 1 340px; min-width: 220px; }
+.offer-area-google-search gmp-place-autocomplete { display: block; width: 100%; }
+.offer-area-selected { margin: 8px 0 0; color: var(--ink-secondary); font-size: 13px; }
+.offer-area-error { margin: 8px 0 0; }
+.offer-area-manual { display: grid; grid-template-columns: repeat(3, minmax(130px, 1fr)) auto; align-items: end; gap: 10px; margin-top: 12px; padding: 14px; border: 1px solid var(--border-soft); border-radius: 16px; background: var(--bg-surface); }
+.offer-area-manual label { display: grid; gap: 6px; color: var(--ink-secondary); font-size: 12px; font-weight: 700; }
+.offer-area-manual input { min-width: 0; height: 42px; padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--bg-ground); color: var(--ink-primary); font: inherit; }
+.rahman-manual-pin { grid-template-columns: repeat(3, minmax(130px, 1fr)); }
+.rahman-manual-pin > button, .rahman-manual-pin > .form-error { grid-column: 1 / -1; justify-self: start; }
+.nearby-area-toggle { display: inline-flex; align-items: center; gap: 9px; margin: 6px 0 14px; color: var(--ink-secondary); font-size: 13px; }
+.nearby-area-toggle input { width: 17px; height: 17px; accent-color: var(--forest); }
+.rahman-offer-card { border-color: rgba(32, 76, 68, .25); }
+.rahman-media {
+  display: grid;
+  place-items: center;
+  min-height: 180px;
+  background:
+    radial-gradient(circle at 74% 26%, rgba(255, 218, 120, .75) 0 5%, transparent 5.5%),
+    linear-gradient(140deg, #dce9df, #f6ead1 58%, #e7d8bc);
+}
+.rahman-pin-mark { width: 32px; height: 32px; position: relative; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--forest); box-shadow: 0 6px 12px rgba(32, 76, 68, .18); }
+.rahman-pin-mark::after { content: ""; position: absolute; width: 10px; height: 10px; inset: 11px; border-radius: 50%; background: var(--butter); }
+.rahman-detail { max-width: 900px; margin: 0 auto; }
+.rahman-detail-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin: 22px 0 8px; }
+.rahman-detail-heading h1 { margin: 12px 0 4px; font-size: clamp(32px, 5vw, 52px); line-height: 1.05; letter-spacing: -.05em; }
+.rahman-detail-heading p { margin: 0; color: var(--ink-secondary); }
+.rahman-status { padding: 8px 13px; border-radius: 999px; background: var(--warning-bg); color: #765400; font-weight: 700; white-space: nowrap; }
+.rahman-status.status-serving { background: var(--success-bg); color: var(--forest); }
+.rahman-status.status-full, .rahman-status.status-ended, .rahman-status.status-cancelled { background: var(--danger-bg); color: #853d18; }
+.rahman-walkin { display: inline-flex; margin: 14px 0 20px; padding: 8px 12px; border-radius: 999px; background: var(--bg-sidebar); color: var(--forest); font-weight: 700; }
+.rahman-detail-map-wrap { overflow: hidden; border: 1px solid var(--border-soft); border-radius: 22px; background: var(--bg-surface); }
+.rahman-detail-map { position: relative; z-index: 1; height: 390px; min-height: 390px; }
+.rahman-detail-map-wrap > p { margin: 0; padding: 12px 16px; }
+.rahman-detail-facts { display: grid; grid-template-columns: .8fr .8fr 1.5fr; gap: 12px; margin: 18px 0; }
+.rahman-detail-facts > div { padding: 17px; border: 1px solid var(--border-soft); border-radius: 16px; background: var(--bg-surface); }
+.rahman-detail-facts span { display: block; margin-bottom: 6px; color: var(--ink-muted); font-size: 12px; }
+.rahman-detail-facts strong { font-size: 14px; }
+.rahman-description { white-space: pre-wrap; color: var(--ink-secondary); font-size: 16px; }
+.rahman-owner-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.rahman-public-place-field { margin-top: 16px; }
+.rahman-publish-fields { margin: 18px 0; }
+.rahman-detail .juice-btn-primary,
+.rahman-offer-card .juice-btn-primary { width: 100%; }
+.public-offers-main .juice-btn-primary,
+.public-offers-main .juice-btn-secondary { text-decoration: none; }
+
+@media (max-width: 760px) {
+  .public-offers-main, .rahman-detail-main { width: calc(100% - 32px); padding-top: 28px; }
+  .public-offers-main .juice-controls-row { align-items: flex-start; }
+  .public-map-surface { grid-template-columns: 1fr; }
+  .public-date-filter, .overview-date-filter { width: 100%; justify-content: space-between; }
+  .public-date-filter input, .overview-date-filter input { flex: 1; }
+  .rahman-detail-heading { flex-direction: column; }
+  .rahman-detail-facts { grid-template-columns: 1fr; }
+  .rahman-detail-map { min-height: 300px; }
+  .public-google-map > div[role="application"] { min-height: 320px; }
+  .offer-area-search-row > button { flex: 1; }
+  .offer-area-manual { grid-template-columns: 1fr; }
+  .rahman-manual-pin { grid-template-columns: 1fr; }
+  .rahman-manual-pin > button, .rahman-manual-pin > .form-error { grid-column: auto; }
+}
+
 /* Juice Overview App Shell */
 .juice-shell {
   display: grid;

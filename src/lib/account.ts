@@ -33,7 +33,8 @@ export interface ProfileInput {
   profileStatus: ProfileStatus;
 }
 
-export type OfferKind = "seat" | "meal";
+export type OfferKind = "seat" | "meal" | "rahman";
+export type RahmanServiceStatus = "upcoming" | "serving" | "full" | "ended" | "cancelled";
 export type OfferAudience = "everyone" | "families" | "women" | "men";
 export type BookingStatus =
   | "pending"
@@ -68,6 +69,13 @@ export interface MarketplaceListing {
   food_details: string | null;
   dietary_details: string | null;
   allergens: string | null;
+  table_name: string | null;
+  table_description: string | null;
+  public_place_name: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  expected_walk_in_count: number | null;
+  service_status: RahmanServiceStatus | null;
 }
 
 export interface MarketplaceBooking {
@@ -122,4 +130,26 @@ export interface MealOfferInput extends OfferBaseInput {
   foodDetails: string;
   dietaryDetails: string;
   allergens: string;
+}
+
+export interface RahmanTableInput extends OfferBaseInput {
+  tableName: string;
+  description: string;
+  placeName: string;
+  latitude: number;
+  longitude: number;
+  expectedWalkInCount: number;
+}
+
+export interface ResolvedExactLocation {
+  streetAddress: string;
+  areaName: string;
+  city: string;
+  region: string;
+  country: string;
+  countryCode: string;
+  areaPlaceId: string;
+  displayName: string;
+  latitude: number;
+  longitude: number;
 }

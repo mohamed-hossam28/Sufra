@@ -6,15 +6,22 @@ import {
   browseListings,
   cancelListing,
   createMealOffer,
+  createRahmanTable,
   createSeatOffer,
+  getPublicRahmanTable,
   getHostInbox,
   getOwnerListings,
   getRequesterBookings,
   ListingError,
   updateListing,
+  updateRahmanServiceStatus,
 } from "./listing-service";
 import { BookingError, createBooking, transitionBooking } from "./booking-service";
-import { resolveApproximateLocation } from "./location-resolver";
+import {
+  geocodeExactAddress,
+  resolveApproximateLocation,
+  resolveExactLocation,
+} from "./location-resolver";
 import {
   resolveLocalSunsetTime,
   SunsetResolutionError,
@@ -26,9 +33,40 @@ interface MarketplaceDependencies extends AccountRouteDependencies {
   resolveSeatSunsetTime?: (input: SunsetLookupInput) => Promise<string>;
 }
 
+const locationLookupWindows = new Map<string, { startedAt: number; count: number }>();
+let lastLocationLookupAt = 0;
+
+function locationLookupWaitSeconds(ip: string): number {
+  const now = Date.now();
+  if (now - lastLocationLookupAt < 1000) return 1;
+  const current = locationLookupWindows.get(ip);
+  if (!current || now - current.startedAt >= 60_000) {
+    locationLookupWindows.set(ip, { startedAt: now, count: 1 });
+    lastLocationLookupAt = now;
+    if (locationLookupWindows.size > 1000) {
+      for (const [key, value] of locationLookupWindows) {
+        if (now - value.startedAt >= 60_000) locationLookupWindows.delete(key);
+      }
+    }
+    return 0;
+  }
+  if (current.count >= 20) return Math.max(1, Math.ceil((60_000 - (now - current.startedAt)) / 1000));
+  current.count += 1;
+  lastLocationLookupAt = now;
+  return 0;
+}
+
 const resolveLocationSchema = z.object({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
+  language: z.enum(["en", "ar"]).default("en"),
+}).strict();
+
+const geocodeExactAddressSchema = z.object({
+  streetAddress: z.string().trim().min(1).max(240),
+  city: z.string().trim().min(1).max(120),
+  region: z.string().trim().min(1).max(120),
+  country: z.string().trim().min(1).max(120),
   language: z.enum(["en", "ar"]).default("en"),
 }).strict();
 
@@ -67,11 +105,22 @@ const mealOfferSchema = baseListingSchema.extend({
   allergens: z.string().trim().max(1000),
 }).strict();
 
+const rahmanTableSchema = baseListingSchema.extend({
+  tableName: z.string().trim().min(2).max(120),
+  description: z.string().trim().min(1).max(2000),
+  placeName: z.string().trim().min(2).max(240),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  expectedWalkInCount: z.number().int().min(1).max(10000),
+}).strict();
+
 const editSchema = z.object({
-  capacity: z.number().int().min(1).max(100).optional(),
+  capacity: z.number().int().min(1).max(10000).optional(),
   audience: z.enum(["everyone", "families", "women", "men"]).optional(),
   householdDetails: z.string().trim().max(1000).optional(),
   description: z.string().trim().min(1).max(2000).optional(),
+  tableName: z.string().trim().min(2).max(120).optional(),
+  tableDescription: z.string().trim().min(1).max(2000).optional(),
   foodDetails: z.string().trim().min(1).max(2000).optional(),
   dietaryDetails: z.string().trim().max(1000).optional(),
   allergens: z.string().trim().max(1000).optional(),
@@ -86,6 +135,10 @@ const bookingInputSchema = z.object({
 
 const counterofferSchema = z.object({
   quantity: z.number().int().min(1).max(30),
+}).strict();
+
+const rahmanStatusSchema = z.object({
+  serviceStatus: z.enum(["serving", "full"]),
 }).strict();
 
 async function accountForRequest(
@@ -140,8 +193,6 @@ export function createListingsRouter(dependencies: MarketplaceDependencies) {
 
   router.get("/", async (request, response) => {
     try {
-      const account = await accountForRequest(dependencies, request, response);
-      if (!account) return;
       response.json({ listings: await browseListings(dependencies.pool) });
     } catch (error) {
       sendMarketplaceError(error, response);
@@ -158,13 +209,34 @@ export function createListingsRouter(dependencies: MarketplaceDependencies) {
     }
   });
 
+  router.get("/:listingId", async (request, response) => {
+    try {
+      const listing = await getPublicRahmanTable(dependencies.pool, request.params.listingId);
+      if (!listing) {
+        return response.status(404).json({
+          code: "listing_not_found",
+          error: "This Rahman table could not be found.",
+        });
+      }
+      response.json({ listing });
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
+
   router.post("/resolve-location", async (request, response) => {
     try {
-      const account = await accountForRequest(dependencies, request, response);
-      if (!account) return;
       const parsed = resolveLocationSchema.safeParse(request.body);
       if (!parsed.success) {
         return sendValidationError(response, "Provide valid approximate coordinates.");
+      }
+      const waitSeconds = locationLookupWaitSeconds(request.ip || request.socket.remoteAddress || "unknown");
+      if (waitSeconds > 0) {
+        response.setHeader("Retry-After", String(waitSeconds));
+        return response.status(429).json({
+          code: "location_lookup_rate_limited",
+          error: "Too many location lookups. Please wait a minute and try again.",
+        });
       }
       const resolved = await resolveApproximateLocation(
         parsed.data.latitude,
@@ -175,6 +247,64 @@ export function createListingsRouter(dependencies: MarketplaceDependencies) {
         return response.status(502).json({
           code: "location_lookup_failed",
           error: "We could not determine your neighborhood automatically. Please enter it manually.",
+        });
+      }
+      response.json(resolved);
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
+
+  router.post("/resolve-exact-location", async (request, response) => {
+    try {
+      const parsed = resolveLocationSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return sendValidationError(response, "Provide valid coordinates.");
+      }
+      const waitSeconds = locationLookupWaitSeconds(request.ip || request.socket.remoteAddress || "unknown");
+      if (waitSeconds > 0) {
+        response.setHeader("Retry-After", String(waitSeconds));
+        return response.status(429).json({
+          code: "location_lookup_rate_limited",
+          error: "Too many location lookups. Please wait a moment and try again.",
+        });
+      }
+      const resolved = await resolveExactLocation(
+        parsed.data.latitude,
+        parsed.data.longitude,
+        parsed.data.language,
+      );
+      if (!resolved) {
+        return response.status(502).json({
+          code: "location_lookup_failed",
+          error: "We could not turn your device location into a street address. Please enter the address manually.",
+        });
+      }
+      response.json(resolved);
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
+
+  router.post("/geocode-exact-address", async (request, response) => {
+    try {
+      const parsed = geocodeExactAddressSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return sendValidationError(response, "Enter a street address, city, administrative region, and country.");
+      }
+      const waitSeconds = locationLookupWaitSeconds(request.ip || request.socket.remoteAddress || "unknown");
+      if (waitSeconds > 0) {
+        response.setHeader("Retry-After", String(waitSeconds));
+        return response.status(429).json({
+          code: "location_lookup_rate_limited",
+          error: "Too many location lookups. Please wait a moment and try again.",
+        });
+      }
+      const resolved = await geocodeExactAddress(parsed.data);
+      if (!resolved) {
+        return response.status(404).json({
+          code: "address_not_found",
+          error: "We could not find this address. Add more detail or check the spelling.",
         });
       }
       response.json(resolved);
@@ -219,6 +349,41 @@ export function createListingsRouter(dependencies: MarketplaceDependencies) {
         endTime: internalEndTimeAfter(parsed.data.pickupTime),
       });
       response.status(201).json(created);
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
+
+  router.post("/rahman", async (request, response) => {
+    try {
+      const account = await accountForRequest(dependencies, request, response);
+      if (!account) return;
+      const parsed = rahmanTableSchema.safeParse(request.body);
+      if (!parsed.success) return sendValidationError(response, "Check the Rahman table details and location.");
+      const created = await createRahmanTable(
+        dependencies.pool,
+        account.account.id,
+        parsed.data,
+      );
+      response.status(201).json(created);
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
+
+  router.patch("/:listingId/service-status", async (request, response) => {
+    try {
+      const account = await accountForRequest(dependencies, request, response);
+      if (!account) return;
+      const parsed = rahmanStatusSchema.safeParse(request.body);
+      if (!parsed.success) return sendValidationError(response, "Choose serving or full.");
+      await updateRahmanServiceStatus(
+        dependencies.pool,
+        account.account.id,
+        request.params.listingId,
+        parsed.data.serviceStatus,
+      );
+      response.json({ updated: true });
     } catch (error) {
       sendMarketplaceError(error, response);
     }
