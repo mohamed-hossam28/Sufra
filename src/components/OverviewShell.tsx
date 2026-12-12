@@ -294,6 +294,18 @@ const i18n = {
   },
 } as const;
 
+const OVERVIEW_INTRO_KEY = "sufra.overviewIntroPlayed";
+
+function shouldPlayOpeningAnimation(): boolean {
+  if (typeof window === "undefined") return false;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  try {
+    return window.sessionStorage.getItem(OVERVIEW_INTRO_KEY) !== "1";
+  } catch {
+    return true;
+  }
+}
+
 export function OverviewShell({
   language,
   setLanguage,
@@ -308,6 +320,7 @@ export function OverviewShell({
   const [snapshot, setSnapshot] = useState<AccountSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown>(null);
+  const [introPlaying, setIntroPlaying] = useState<boolean>(shouldPlayOpeningAnimation);
 
   const [selectedAreaId, setSelectedAreaId] = useState<(typeof AREAS)[number]["id"]>("nasr");
   const [areaQuery, setAreaQuery] = useState("");
@@ -384,6 +397,18 @@ export function OverviewShell({
   useEffect(() => {
     return loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!introPlaying) return;
+    try {
+      window.sessionStorage.setItem(OVERVIEW_INTRO_KEY, "1");
+    } catch {
+      // Ignore storage access errors in restricted browsing modes.
+    }
+    // sun-appears-then-sets.json is 114 frames at 30 fps (3.8s).
+    const fallbackTimer = window.setTimeout(() => setIntroPlaying(false), 4200);
+    return () => window.clearTimeout(fallbackTimer);
+  }, [introPlaying]);
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
@@ -520,44 +545,26 @@ export function OverviewShell({
     setChatInput("");
   };
 
-  if (loading) {
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (loading || introPlaying) {
     return (
-      <div className="juice-state-page" data-testid="overview-loading">
-        <header className="site-header">
-          <Link href="/overview" className="brand-link" aria-label={t.logo_alt}>
-            <img src="/sufra-logo.svg" alt={t.logo_alt} />
-          </Link>
-          <div className="header-actions">
-            <button
-              className="juice-lang-toggle"
-              type="button"
-              onClick={toggleLanguage}
-              aria-label={t.lang_aria}
-            >
-              <span>{t.lang_label}</span>
-            </button>
-          </div>
-        </header>
-        <main className="juice-state-main" aria-live="polite" aria-busy="true">
-          <section className="juice-state-card juice-loading-card">
+      <div className="juice-state-page juice-loading-screen" data-testid="overview-loading">
+        <main className="juice-state-main juice-loading-main" aria-live="polite" aria-busy="true">
+          <section className="juice-loading-stage">
             <h1 className="sr-only">{t.loading_title}</h1>
-            {prefersReducedMotion ? (
-              <img
-                className="juice-loading-logo"
-                src="/sufra-logo.svg"
-                alt="Sufra"
-              />
-            ) : (
-              <Lottie
-                className="juice-loading-animation"
-                src={sunAnimation}
-                autoplay
-                loop
-                aria-hidden="true"
-              />
-            )}
-            <p>{t.loading_desc}</p>
+            <Lottie
+              className="juice-loading-animation"
+              src={sunAnimation}
+              autoplay
+              loop={!introPlaying}
+              subscriptions={
+                introPlaying
+                  ? {
+                      complete: () => setIntroPlaying(false),
+                    }
+                  : undefined
+              }
+              aria-hidden="true"
+            />
           </section>
         </main>
       </div>

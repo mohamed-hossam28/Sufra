@@ -7,7 +7,6 @@ import { shadcn } from "@clerk/themes";
 import { Router as WouterRouter, Route, Switch, Redirect, Link, useLocation } from "wouter";
 import { OverviewShell } from "./components/OverviewShell";
 import { SignInFlow } from "./components/SignInFlow";
-import { StartupIntro } from "./components/StartupIntro";
 import {
   genders,
   profileStatuses,
@@ -883,7 +882,6 @@ export default function App() {
   }, [language]);
   return <LanguageContext.Provider value={{ language, setLanguage }}>
     <PasswordSetupContext.Provider value={{ required: passwordSetupRequired, setRequired: setPasswordSetupRequired }}>
-      <StartupIntro language={language} />
       <WouterRouter base={basePath}>
         <ClerkProviderWithRoutes language={language} setLanguage={setLanguage} />
       </WouterRouter>
