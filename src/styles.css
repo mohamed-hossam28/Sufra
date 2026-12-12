@@ -1264,6 +1264,26 @@ html[dir="rtl"] .juice-form-field select {
   resize: vertical;
 }
 
+.juice-form-field .juice-publish-textarea {
+  min-height: 112px;
+  padding: 15px 16px;
+  border-radius: 18px;
+  border-color: var(--border-strong);
+  background: linear-gradient(180deg, #fffefa 0%, var(--bg-sidebar) 100%);
+  line-height: 1.6;
+}
+
+.juice-form-field .juice-publish-textarea::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+
+.juice-form-field .juice-publish-textarea:focus {
+  border-color: var(--amber);
+  background: var(--bg-surface);
+  box-shadow: 0 0 0 3px rgba(249, 185, 36, 0.2), 0 4px 12px rgba(64, 58, 46, 0.06);
+}
+
 .juice-form-field input:not([type="checkbox"]):not([type="radio"]):focus,
 .juice-form-field select:focus,
 .juice-form-field textarea:focus,

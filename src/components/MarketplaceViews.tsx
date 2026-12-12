@@ -88,7 +88,9 @@ const copy = {
     sending: "Sending…",
     requestSent: "Request sent — capacity held while the host decides.",
     household: "Household details",
+    householdExample: "Example: A family of four with two parents, a 16-year-old son, and a 17-year-old daughter.",
     description: "Offer description",
+    descriptionExample: "Example: Join us for a homemade iftar with dates, a shared family meal, and friendly conversation.",
     foodDetails: "Food details",
     dietaryDetails: "Dietary details",
     allergens: "Allergens",
@@ -195,7 +197,9 @@ const copy = {
     sending: "جارٍ الإرسال…",
     requestSent: "تم إرسال الطلب — السعة محجوزة مؤقتاً بانتظار قرار المضيف.",
     household: "تفاصيل الأسرة المضيفة",
+    householdExample: "مثال: أسرة من أربعة أفراد، والدان وابن يبلغ ١٦ عاماً وابنة تبلغ ١٧ عاماً.",
     description: "وصف العرض",
+    descriptionExample: "مثال: يسعدنا انضمامك إلى إفطار منزلي نتشارك فيه الطعام والتمر والحديث الودّي.",
     foodDetails: "تفاصيل الطعام",
     dietaryDetails: "التفاصيل الغذائية",
     allergens: "مسببات الحساسية",
@@ -1305,9 +1309,11 @@ export function PublishOfferView({
                 <label htmlFor="pub-household">{t.household}</label>
                 <textarea
                   id="pub-household"
-                  rows={2}
+                  className="juice-publish-textarea"
+                  rows={3}
                   required
                   maxLength={1000}
+                  placeholder={t.householdExample}
                   value={householdDetails}
                   onChange={(event) => setHouseholdDetails(event.target.value)}
                 />
@@ -1316,9 +1322,11 @@ export function PublishOfferView({
                 <label htmlFor="pub-desc">{t.description}</label>
                 <textarea
                   id="pub-desc"
-                  rows={3}
+                  className="juice-publish-textarea"
+                  rows={4}
                   required
                   maxLength={2000}
+                  placeholder={t.descriptionExample}
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
                 />
