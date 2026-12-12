@@ -65,8 +65,11 @@ const copy = {
     requestSent: "Request sent — capacity held while the host decides.",
     household: "Household details",
     householdExample: "Example: A family of four with two parents, a 16-year-old son, and a 17-year-old daughter.",
+    householdExampleContent: "A family of four with two parents, a 16-year-old son, and a 17-year-old daughter.",
     description: "Offer description",
     descriptionExample: "Example: Join us for a homemade iftar with dates, a shared family meal, and friendly conversation.",
+    descriptionExampleContent: "Join us for a homemade iftar with dates, a shared family meal, and friendly conversation.",
+    useExample: "Use example",
     foodDetails: "Food details",
     dietaryDetails: "Dietary details",
     allergens: "Allergens",
@@ -194,8 +197,11 @@ const copy = {
     requestSent: "تم إرسال الطلب — السعة محجوزة مؤقتاً بانتظار قرار المضيف.",
     household: "تفاصيل الأسرة المضيفة",
     householdExample: "مثال: أسرة من أربعة أفراد، والدان وابن يبلغ ١٦ عاماً وابنة تبلغ ١٧ عاماً.",
+    householdExampleContent: "أسرة من أربعة أفراد، والدان وابن يبلغ ١٦ عاماً وابنة تبلغ ١٧ عاماً.",
     description: "وصف العرض",
     descriptionExample: "مثال: يسعدنا انضمامك إلى إفطار منزلي نتشارك فيه الطعام والتمر والحديث الودّي.",
+    descriptionExampleContent: "يسعدنا انضمامك إلى إفطار منزلي نتشارك فيه الطعام والتمر والحديث الودّي.",
+    useExample: "استخدم المثال",
     foodDetails: "تفاصيل الطعام",
     dietaryDetails: "التفاصيل الغذائية",
     allergens: "مسببات الحساسية",
@@ -1485,7 +1491,17 @@ export function PublishOfferView({
           {kind === "seat" ? (
             <>
               <div className="juice-form-field">
-                <label htmlFor="pub-household">{t.household}</label>
+                <div className="juice-field-heading-row">
+                  <label htmlFor="pub-household">{t.household}</label>
+                  <button
+                    className="juice-example-button"
+                    type="button"
+                    aria-controls="pub-household"
+                    onClick={() => setHouseholdDetails(t.householdExampleContent)}
+                  >
+                    {t.useExample}
+                  </button>
+                </div>
                 <textarea
                   id="pub-household"
                   className="juice-publish-textarea"
@@ -1498,7 +1514,17 @@ export function PublishOfferView({
                 />
               </div>
               <div className="juice-form-field">
-                <label htmlFor="pub-desc">{t.description}</label>
+                <div className="juice-field-heading-row">
+                  <label htmlFor="pub-desc">{t.description}</label>
+                  <button
+                    className="juice-example-button"
+                    type="button"
+                    aria-controls="pub-desc"
+                    onClick={() => setDescription(t.descriptionExampleContent)}
+                  >
+                    {t.useExample}
+                  </button>
+                </div>
                 <textarea
                   id="pub-desc"
                   className="juice-publish-textarea"

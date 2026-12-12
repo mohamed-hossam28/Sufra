@@ -1412,6 +1412,34 @@ html[dir="rtl"] .intro-screen.is-docking .intro-stage {
   font-weight: 600;
   color: var(--ink-secondary);
 }
+.juice-field-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.juice-example-button {
+  flex: 0 0 auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  padding: 5px 11px;
+  background: var(--bg-sidebar);
+  color: var(--ink-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease;
+}
+.juice-example-button:hover {
+  border-color: var(--amber);
+  background: #fff8e7;
+  color: var(--ink-primary);
+}
+.juice-example-button:focus-visible {
+  outline: 3px solid rgba(249, 185, 36, 0.28);
+  outline-offset: 2px;
+}
 .juice-form-field input:not([type="checkbox"]):not([type="radio"]),
 .juice-form-field select,
 .juice-form-field textarea,
