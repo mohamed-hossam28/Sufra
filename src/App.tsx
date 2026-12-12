@@ -6,6 +6,7 @@ import { enUS, arSA } from "@clerk/localizations";
 import { shadcn } from "@clerk/themes";
 import { Router as WouterRouter, Route, Switch, Redirect, Link, useLocation } from "wouter";
 import { SignInFlow } from "./components/SignInFlow";
+import { MarketplacePage } from "./components/MarketplacePage";
 import {
   genders,
   profileStatuses,
@@ -196,6 +197,10 @@ function Header() {
         <Link href="/sign-up" className="header-cta">{t.getStarted}</Link>
       </Show>
       <Show when="signed-in">
+        <Link href="/offers" className="quiet-link">{language === "ar" ? "العروض" : "Offers"}</Link>
+        <Link href="/publish" className="quiet-link">{language === "ar" ? "نشر عرض" : "Publish"}</Link>
+        <Link href="/bookings" className="quiet-link">{language === "ar" ? "حجوزاتي" : "My bookings"}</Link>
+        <Link href="/host-inbox" className="quiet-link">{language === "ar" ? "طلبات الضيوف" : "Host inbox"}</Link>
         <Link href="/account" className="quiet-link">{t.account}</Link>
         <button className="quiet-link" type="button" onClick={() => signOut({ redirectUrl: basePath || "/" })}>{t.signOut}</button>
       </Show>
@@ -807,6 +812,22 @@ function ClerkProviderWithRoutes({ language }: { language: Language }) {
         <Show when="signed-out"><AuthPage mode="sign-up" /></Show>
       </Route>
       <Route path="/auth/complete/*?"><AfterAuthRedirect /></Route>
+      <Route path="/offers">
+        <Show when="signed-in"><Layout><MarketplacePage language={language} mode="offers" /></Layout></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent("/offers")}`} /></Show>
+      </Route>
+      <Route path="/publish">
+        <Show when="signed-in"><Layout><MarketplacePage language={language} mode="publish" /></Layout></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent("/publish")}`} /></Show>
+      </Route>
+      <Route path="/bookings">
+        <Show when="signed-in"><Layout><MarketplacePage language={language} mode="bookings" /></Layout></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent("/bookings")}`} /></Show>
+      </Route>
+      <Route path="/host-inbox">
+        <Show when="signed-in"><Layout><MarketplacePage language={language} mode="inbox" /></Layout></Show>
+        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent("/host-inbox")}`} /></Show>
+      </Route>
       <Route path="/profile">
         <Show when="signed-in"><ProfilePage /></Show>
         <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/profile${window.location.search}`)}`} /></Show>

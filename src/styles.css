@@ -389,3 +389,279 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+.marketplace-page {
+  padding-top: 42px;
+  padding-bottom: 72px;
+}
+.marketplace-page-top {
+  margin-bottom: 26px;
+}
+.marketplace-page-top h1 {
+  margin: 8px 0;
+}
+.marketplace-page-top p {
+  max-width: 720px;
+  margin: 0;
+  color: var(--ink-secondary);
+}
+.marketplace-notice {
+  margin-bottom: 18px;
+}
+.marketplace-access-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 16px 20px;
+  border: 1px solid #f0d791;
+  border-radius: 16px;
+  background: #fff8e4;
+}
+.marketplace-access-banner.is-paused {
+  border-color: #ebc2bc;
+  background: #fdf3f2;
+}
+.marketplace-access-banner p {
+  margin: 4px 0 0;
+  color: var(--ink-secondary);
+}
+.marketplace-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 0.9fr);
+  align-items: start;
+  gap: 24px;
+}
+.marketplace-form-card,
+.marketplace-listing,
+.marketplace-offer-card,
+.marketplace-booking {
+  border-radius: 20px;
+}
+.marketplace-form {
+  display: grid;
+  gap: 16px;
+}
+.marketplace-kind-toggle {
+  margin-bottom: 2px;
+}
+.marketplace-kind-toggle .choice-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.marketplace-kind-toggle .choice-card input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--forest);
+}
+.marketplace-kind-toggle .is-selected {
+  border-color: var(--forest);
+  background: rgba(32, 76, 68, 0.06);
+}
+.marketplace-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.marketplace-field-grid.compact {
+  gap: 10px;
+}
+.marketplace-field-grid .field-stack,
+.marketplace-form .field-stack,
+.marketplace-edit-form .field-stack,
+.marketplace-request-form .field-stack {
+  min-width: 0;
+  gap: 6px;
+}
+.marketplace-form .text-input,
+.marketplace-edit-form .text-input,
+.marketplace-request-form .text-input {
+  width: 100%;
+  min-width: 0;
+}
+.marketplace-textarea {
+  min-height: 76px;
+  resize: vertical;
+}
+.marketplace-help {
+  margin: -4px 0 0;
+}
+.marketplace-list-column > h2 {
+  margin: 4px 0 16px;
+  font-size: 20px;
+}
+.marketplace-listing {
+  margin-bottom: 14px;
+}
+.marketplace-listing-heading h3 {
+  margin: 6px 0;
+  font-size: 17px;
+}
+.marketplace-listing-heading p {
+  margin: 0;
+  color: var(--ink-secondary);
+}
+.marketplace-edit-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.marketplace-inline-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.marketplace-inline-actions > p {
+  flex-basis: 100%;
+  margin: 0;
+}
+.marketplace-danger {
+  color: #8b2f25;
+  border-color: #e8c3bd;
+}
+.marketplace-offer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.marketplace-offer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 22px;
+}
+.marketplace-offer-card > h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.marketplace-offer-card > p {
+  margin: 0;
+  color: var(--ink-secondary);
+  overflow-wrap: anywhere;
+}
+.marketplace-card-topline {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.marketplace-public-code {
+  color: var(--forest);
+  font-size: 13px;
+  font-weight: 700;
+}
+.marketplace-capacity {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff8e4;
+}
+.marketplace-capacity span {
+  color: var(--ink-secondary);
+}
+.marketplace-request-form {
+  display: grid;
+  gap: 12px;
+  padding-top: 8px;
+}
+.marketplace-request-form .field-help {
+  margin: 0;
+}
+.marketplace-stack {
+  display: grid;
+  gap: 14px;
+}
+.marketplace-booking {
+  display: grid;
+  gap: 10px;
+}
+.marketplace-booking > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.marketplace-status {
+  display: inline-flex;
+  border-radius: 999px;
+  padding: 5px 10px;
+  background: #f4eedf;
+  font-size: 12px;
+  font-weight: 700;
+}
+.marketplace-status.status-confirmed {
+  color: #174e43;
+  background: #e3f2ec;
+}
+.marketplace-status.status-declined,
+.marketplace-status.status-expired,
+.marketplace-status.status-cancelled {
+  color: #7b342b;
+  background: #fbe9e5;
+}
+.marketplace-status.status-counteroffered {
+  color: #69471c;
+  background: #fff0c9;
+}
+.marketplace-counter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.marketplace-counter-label .text-input {
+  width: 80px;
+}
+.marketplace-empty {
+  text-align: center;
+  color: var(--ink-secondary);
+}
+.marketplace-retry {
+  margin-top: 14px;
+}
+
+@media (max-width: 900px) {
+  .marketplace-grid {
+    grid-template-columns: 1fr;
+  }
+  .marketplace-offer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 620px) {
+  .site-header {
+    height: auto;
+    min-height: 88px;
+    padding-block: 10px;
+    gap: 8px;
+  }
+  .site-header .header-actions {
+    flex: 0 1 auto;
+    max-width: calc(100vw - 160px);
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: none;
+  }
+  .site-header .header-actions::-webkit-scrollbar {
+    display: none;
+  }
+  .site-header .header-actions > * {
+    flex: 0 0 auto;
+    font-size: 11px;
+  }
+  .marketplace-page {
+    padding: 28px 16px 56px;
+  }
+  .marketplace-field-grid,
+  .marketplace-offer-grid {
+    grid-template-columns: 1fr;
+  }
+  .marketplace-kind-toggle {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

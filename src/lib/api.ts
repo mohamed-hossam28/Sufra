@@ -1,5 +1,10 @@
 import type {
   AccountSnapshot,
+  BookingStatus,
+  MarketplaceBooking,
+  MarketplaceListing,
+  MealOfferInput,
+  SeatOfferInput,
   ParticipationEligibility,
   ProfileInput,
 } from "./account";
@@ -60,5 +65,72 @@ export function getParticipationEligibility(): Promise<ParticipationEligibility>
 export function requestAccessReview(): Promise<{ received: true; message: string }> {
   return request<{ received: true; message: string }>("/api/account/access-review", {
     method: "POST",
+  });
+}
+
+export function getListings(): Promise<{ listings: MarketplaceListing[] }> {
+  return request("/api/listings");
+}
+
+export function getMyListings(): Promise<{ listings: MarketplaceListing[] }> {
+  return request("/api/listings/mine");
+}
+
+export function publishSeatOffer(input: SeatOfferInput): Promise<{ id: string }> {
+  return request("/api/listings/seats", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function publishMealOffer(input: MealOfferInput): Promise<{ id: string }> {
+  return request("/api/listings/meals", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function editListing(
+  listingId: string,
+  input: Record<string, string | number>,
+): Promise<{ updated: true }> {
+  return request(`/api/listings/${encodeURIComponent(listingId)}`, {
+    method: "PATCH",
+    body: JSON.stringify(input),
+  });
+}
+
+export function cancelListing(listingId: string): Promise<{ cancelled: true }> {
+  return request(`/api/listings/${encodeURIComponent(listingId)}/cancel`, {
+    method: "POST",
+  });
+}
+
+export function requestBooking(
+  listingId: string,
+  input: { quantity: number; groupAdults: number; groupChildren: number; note: string },
+): Promise<{ id: string; status: BookingStatus; expiresAt: string; heldQuantity: number }> {
+  return request(`/api/listings/${encodeURIComponent(listingId)}/bookings`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function getMyBookings(): Promise<{ bookings: MarketplaceBooking[] }> {
+  return request("/api/bookings/mine");
+}
+
+export function getHostInbox(): Promise<{ bookings: MarketplaceBooking[] }> {
+  return request("/api/bookings/host-inbox");
+}
+
+export function updateBooking(
+  bookingId: string,
+  action: "accept" | "decline" | "withdraw" | "counteroffer" | "accept-counteroffer" | "decline-counteroffer" | "cancel",
+  quantity?: number,
+): Promise<{ id: string; status: BookingStatus; heldQuantity: number }> {
+  return request(`/api/bookings/${encodeURIComponent(bookingId)}/${action}`, {
+    method: "POST",
+    ...(quantity === undefined ? {} : { body: JSON.stringify({ quantity }) }),
   });
 }
