@@ -143,10 +143,9 @@ export function publishMealOffer(input: MealOfferInput): Promise<{ id: string }>
 }
 
 export function publishRahmanTable(input: RahmanTableInput): Promise<{ id: string }> {
-  const { servingStart, servingEnd, ...offer } = input;
   return request("/api/listings/rahman", {
     method: "POST",
-    body: JSON.stringify({ ...offer, startTime: servingStart, endTime: servingEnd }),
+    body: JSON.stringify(input),
   });
 }
 

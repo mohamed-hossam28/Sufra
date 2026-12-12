@@ -100,8 +100,6 @@ const rahmanTableSchema = baseListingSchema.extend({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   expectedWalkInCount: z.number().int().min(1).max(10000),
-  startTime: z.string().refine(isValidClockTime, "Choose a valid start time."),
-  endTime: z.string().refine(isValidClockTime, "Choose a valid end time."),
 }).strict();
 
 const editSchema = z.object({

@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg";
+import { calculateLocalSunsetTime } from "./sunset-service";
 
 export type ListingKind = "seat" | "meal" | "rahman";
 export type RahmanServiceStatus = "serving" | "full";
@@ -39,7 +40,7 @@ export interface MealOfferInput extends ListingBaseInput {
   allergens: string;
 }
 
-export interface RahmanTableInput extends ListingBaseInput {
+export interface RahmanTableInput extends Omit<ListingBaseInput, "startTime" | "endTime"> {
   tableName: string;
   description: string;
   placeName: string;
@@ -217,9 +218,14 @@ export async function createRahmanTable(
   ownerAccountId: string,
   input: RahmanTableInput,
 ): Promise<{ id: string }> {
+  const schedule = {
+    ...input,
+    startTime: calculateLocalSunsetTime(input.eventDate, input.latitude, input.longitude, input.timeZone),
+    endTime: "23:59",
+  };
   return inTransaction(pool, async (client) => {
     await assertEligibleOwner(client, ownerAccountId);
-    await readStartAndEnd(client, input);
+    await readStartAndEnd(client, schedule);
     const listing = await client.query<{ id: string }>(
       `insert into listing_registry
          (owner_account_id, type, area_place_id, area_name, city, country_code,
@@ -251,8 +257,8 @@ export async function createRahmanTable(
         input.latitude,
         input.longitude,
         input.expectedWalkInCount,
-        input.startTime,
-        input.endTime,
+        schedule.startTime,
+        schedule.endTime,
       ],
     );
     return { id };

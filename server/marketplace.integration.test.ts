@@ -8,6 +8,7 @@ import type { ClerkIdentity } from "./account-routes";
 import { createBookingsRouter, createListingsRouter } from "./marketplace-routes";
 import { ensureAccountForIdentity } from "./account-service";
 import { pool } from "./db";
+import { calculateLocalSunsetTime } from "./sunset-service";
 
 interface TestUser {
   clerkUserId: string;
@@ -113,21 +114,6 @@ function eventScheduleFor(start: Date) {
 
 function eventSchedule(minutesAhead: number) {
   return eventScheduleFor(new Date(Date.now() + minutesAhead * 60_000));
-}
-
-function timedEventSchedule(minutesAhead: number, servingMinutes = 90) {
-  const start = new Date(Date.now() + minutesAhead * 60_000);
-  let end = new Date(start.getTime() + servingMinutes * 60_000);
-  if (start.toISOString().slice(0, 10) !== end.toISOString().slice(0, 10)) {
-    start.setUTCDate(start.getUTCDate() + 1);
-    start.setUTCHours(18, 0, 0, 0);
-    end = new Date(start.getTime() + servingMinutes * 60_000);
-  }
-  return {
-    ...eventScheduleFor(start),
-    startTime: start.toISOString().slice(11, 16),
-    endTime: end.toISOString().slice(11, 16),
-  };
 }
 
 async function publishSeat(app: TestApi, host: TestUser, capacity: number, minutesAhead = 60) {
@@ -403,12 +389,19 @@ test("Rahman tables publish public pins, remain walk-in only, and preserve direc
   const guest = await createUser();
   const app = await startApi([host, guest]);
   try {
-    const schedule = timedEventSchedule(45);
-    const cairoSchedule = {
-      ...eventScheduleFor(new Date(`${schedule.eventDate}T${schedule.startTime}:00.000Z`)),
-      startTime: schedule.startTime,
-      endTime: schedule.endTime,
-    };
+    const cairoSchedule = eventScheduleFor(new Date(Date.now() + 2 * 86_400_000));
+    const clientTimedTable = await api<{ code: string }>(app, host, "/api/listings/rahman", {
+      ...cairoSchedule,
+      tableName: "Client-timed table",
+      description: "A public walk-in iftar.",
+      placeName: "Cairo",
+      latitude: 30.0614,
+      longitude: 31.3438,
+      expectedWalkInCount: 20,
+      startTime: "17:30",
+      endTime: "20:00",
+    });
+    assert.equal(clientTimedTable.status, 400);
     const created = await api<{ id: string }>(app, host, "/api/listings/rahman", {
       ...cairoSchedule,
       tableName: "Nasr City Community Iftar",
@@ -452,6 +445,11 @@ test("Rahman tables publish public pins, remain walk-in only, and preserve direc
     assert.equal(table.latitude, 30.0614);
     assert.equal(table.longitude, 31.3438);
     assert.equal(table.expected_walk_in_count, 180);
+    assert.equal(
+      new Date(String(table.start_at)).toISOString().slice(11, 16),
+      calculateLocalSunsetTime(cairoSchedule.eventDate, 30.0614, 31.3438, "UTC"),
+    );
+    assert.equal(new Date(String(table.end_at)).toISOString().slice(11, 16), "23:59");
     assert.equal(usListing.country_code, "US");
     assert.equal(usListing.city, "Washington");
     assert.equal(seatListing.latitude, null);

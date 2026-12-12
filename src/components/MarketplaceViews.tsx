@@ -140,6 +140,7 @@ const copy = {
     countryCode: "Country code",
     eventDate: "Event-local date",
     timeZone: "IANA time zone",
+    rahmanScheduleHint: "Serving starts at local sunset and runs until 11:59 PM. The time is calculated from the table’s exact location.",
     pickupTime: "Pickup time",
     pickupTimeHint: "Choose the time guests should meet you to collect the meal.",
     seatSunsetHint: "Seat requests close at local sunset, calculated from the approximate neighborhood.",
@@ -279,6 +280,7 @@ const copy = {
     countryCode: "رمز الدولة",
     eventDate: "التاريخ المحلي للفعالية",
     timeZone: "المنطقة الزمنية IANA",
+    rahmanScheduleHint: "يبدأ التقديم عند غروب الشمس المحلي ويستمر حتى 11:59 مساءً. يُحسب الموعد من الموقع الدقيق للمائدة.",
     pickupTime: "موعد الاستلام",
     pickupTimeHint: "حدد الموعد الذي يلتقي فيه الضيوف بك لاستلام الوجبة.",
     seatSunsetHint: "تُغلق طلبات المقاعد عند غروب الشمس المحلي، ويُحسب من الحي التقريبي.",
@@ -1132,8 +1134,6 @@ export function PublishOfferView({
   const [exactLatitude, setExactLatitude] = useState<number | null>(null);
   const [exactLongitude, setExactLongitude] = useState<number | null>(null);
   const [expectedWalkInCount, setExpectedWalkInCount] = useState(40);
-  const [servingStart, setServingStart] = useState("17:30");
-  const [servingEnd, setServingEnd] = useState("20:00");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -1232,9 +1232,6 @@ export function PublishOfferView({
         await publishSeatOffer(input);
       } else {
         if (kind === "rahman") {
-          if (servingEnd <= servingStart) {
-            throw new Error(language === "ar" ? "يجب أن يكون انتهاء التقديم بعد بدايته." : "Serving must end after it starts.");
-          }
           if (!placeSelected || !publicPlaceName.trim() || exactLatitude === null || exactLongitude === null) {
             throw new Error(language === "ar" ? "اختر مكاناً عاماً وحدد الدبوس على الخريطة." : "Choose a public place and set its exact map pin.");
           }
@@ -1246,8 +1243,6 @@ export function PublishOfferView({
             latitude: exactLatitude,
             longitude: exactLongitude,
             expectedWalkInCount,
-            servingStart,
-            servingEnd,
           };
           await publishRahmanTable(input);
         } else {
@@ -1330,7 +1325,7 @@ export function PublishOfferView({
   const previewSchedule =
     kind === "seat"
       ? formatEventDate(eventDate, language)
-      : kind === "rahman" ? `${formatEventDate(eventDate, language)} · ${servingStart}–${servingEnd} (${timeZone})`
+      : kind === "rahman" ? formatEventDate(eventDate, language)
         : `${formatEventDate(eventDate, language)} · ${formatPickupTime(pickupTime, timeZone, language)}`;
   const audienceOptions: Array<{ value: OfferAudience; label: string; hint: string }> = [
     { value: "everyone", label: t.everyone, hint: t.everyoneAudienceHint },
@@ -1545,12 +1540,7 @@ export function PublishOfferView({
                 />
               </div>
             </div>
-            {kind === "rahman" ? (
-              <div className="juice-inline-fields">
-                <div className="juice-form-field"><label htmlFor="pub-serving-start">{language === "ar" ? "بداية التقديم" : "Serving starts"}</label><input id="pub-serving-start" type="time" required value={servingStart} onChange={(event) => setServingStart(event.target.value)} /></div>
-                <div className="juice-form-field"><label htmlFor="pub-serving-end">{language === "ar" ? "نهاية التقديم" : "Serving ends"}</label><input id="pub-serving-end" type="time" required value={servingEnd} onChange={(event) => setServingEnd(event.target.value)} /></div>
-              </div>
-            ) : kind === "meal" ? (
+            {kind === "meal" ? (
               <div className="juice-form-field juice-pickup-time-field">
                 <label htmlFor="pub-pickup-time">{t.pickupTime}</label>
                 <input
@@ -1563,14 +1553,14 @@ export function PublishOfferView({
                 />
                 <p className="juice-field-hint">{t.pickupTimeHint}</p>
               </div>
-            ) : (
+            ) : kind === "seat" ? (
               <p className="juice-sunset-hint">
                 {t.seatSunsetHint}{" "}
                 <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
                   {t.sunsetAttribution}
                 </a>
               </p>
-            )}
+            ) : <p className="juice-sunset-hint">{t.rahmanScheduleHint}</p>}
           </section>
 
           {kind !== "rahman" && <div className="juice-inline-fields juice-publish-capacity">

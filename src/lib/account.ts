@@ -139,6 +139,4 @@ export interface RahmanTableInput extends OfferBaseInput {
   latitude: number;
   longitude: number;
   expectedWalkInCount: number;
-  servingStart: string;
-  servingEnd: string;
 }
