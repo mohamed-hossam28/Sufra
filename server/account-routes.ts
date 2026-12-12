@@ -136,14 +136,11 @@ export function createAccountRouter(dependencies: AccountRouteDependencies) {
         });
         return;
       }
-      if (result.account.account_status === "stopped") {
-        response.status(403).json({
-          code: "account_stopped",
-          error: "This account cannot participate while it is stopped.",
-        });
-        return;
-      }
-
+      const genderIsLocked = Boolean(
+        result.account.adult_confirmed_at &&
+        result.account.gender &&
+        result.account.profile_status,
+      );
       const updated = await dependencies.pool.query<AccountRow>(
         `update accounts
          set gender = $2,
@@ -151,7 +148,11 @@ export function createAccountRouter(dependencies: AccountRouteDependencies) {
              adult_confirmed_at = coalesce(adult_confirmed_at, now())
          where id = $1
          returning *`,
-        [result.account.id, parsed.data.gender, parsed.data.profileStatus],
+        [
+          result.account.id,
+          genderIsLocked ? result.account.gender : parsed.data.gender,
+          parsed.data.profileStatus,
+        ],
       );
       if (!updated.rows[0]) throw new Error("Account profile update returned no row.");
       response.json(publicState(updated.rows[0]));

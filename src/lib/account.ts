@@ -1,5 +1,5 @@
-export const genders = ["woman", "man", "another"] as const;
-export type Gender = (typeof genders)[number];
+export const genders = ["woman", "man"] as const;
+export type Gender = (typeof genders)[number] | "another";
 
 export const profileStatuses = ["student", "worker", "other"] as const;
 export type ProfileStatus = (typeof profileStatuses)[number];

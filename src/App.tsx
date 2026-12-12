@@ -67,9 +67,10 @@ const copy = {
     signUpDescription: "Create an account. Your public Sufra identity will be a private code, not your name.",
     profileEyebrow: "A few details, then you’re in", profileTitle: "Let’s set your place.", profileDesc: "These details help us make participation safer and more thoughtful. Only your Sufra code is public.",
     adultLegend: "Age confirmation", adultText: "I confirm that I am 18 years of age or older.",
-    genderLegend: "How do you describe your gender?", genderHelp: "This helps coordinate a respectful community experience.",
+    genderLegend: "How do you describe your gender?", genderHelp: "This helps coordinate a respectful community experience.", genderReadOnly: "Your saved selection can't be changed after setup.",
     statusLegend: "Which best describes you right now?", student: "Student", worker: "Working", other: "Other",
     woman: "Woman", man: "Man", another: "Another identity", saveProfile: "Save and continue", saving: "Saving your profile…",
+    editProfile: "Edit profile details", updateProfile: "Save changes", savingChanges: "Saving changes…", cancelEdit: "Cancel and return to account",
     profileError: "We couldn’t save these details. Please try again.", retry: "Try again", loading: "Loading your private account…",
     accountEyebrow: "Your Sufra account", accountTitle: "Your place, in good standing.", accountDesc: "Your Sufra code is your public identity. Your personal details remain private.",
     publicCode: "Your public Sufra code", codeHint: "Share this code when a community interaction needs an identity. Your name and email are never shown as your public profile.",
@@ -88,12 +89,16 @@ const copy = {
     passwordMismatch: "Those passwords do not match.", passwordError: "We couldn’t add the password. Check the requirements and try again.",
     passwordSaved: "Password added to your account.", passwordEnabled: "A password is enabled for this account.", savePassword: "Save password",
     savingPassword: "Saving password…", backAccount: "Back to account", securityLink: "Manage sign-in methods",
-    continue: "Continue", emailLabel: "Email address", signInPassword: "Sign in", useAnotherEmail: "Use a different email",
+    continue: "Continue", emailLabel: "Email address", signInPasswordLabel: "Password", signInPassword: "Sign in", useAnotherEmail: "Use a different email",
     continueGoogle: "Continue with Google", authOr: "or", emailLinkSent: "Check your email for a secure sign-in link.",
     emailLinkInstructions: "After verifying, add a password in Account security before continuing.",
     emailLinkUnavailable: "This account cannot use an email link. Sign in with Google, then add a password in Account security.",
     authError: "We couldn’t sign you in. Please try again.", checkingEmailLink: "Checking your email link…",
     emailLinkExpired: "That sign-in link is expired or invalid. Request a new one.", retrySignIn: "Return to sign in",
+    forgotPassword: "Forgot password?", sendResetCode: "Send reset code", resetCodeSent: "If an account exists for this email, we sent a password reset code.",
+    verificationCodeLabel: "Verification code", verifyCode: "Verify code", newPasswordLabel: "New password", newPasswordHelp: "Use at least 15 characters.", saveNewPassword: "Set new password",
+    backToSignIn: "Back to sign in", additionalVerification: "This account requires an additional verification method. Try another sign-in method or contact support.",
+    popupBlocked: "Your browser blocked the Google sign-in window. Open this page in a new tab and try again.",
     noAccount: "New to Sufra?", signUpAction: "Create an account",
     statusStudent: "Student", statusWorker: "Working", statusOther: "Other", somethingWrong: "Something went wrong",
     recoveryHint: "Your existing account needs recovery before you can continue.", backHome: "Return home",
@@ -120,9 +125,10 @@ const copy = {
     signUpDescription: "أنشئ حساباً. هويتك العامة في سُفرة ستكون رمزاً خاصاً، لا اسمك.",
     profileEyebrow: "تفاصيل قليلة ثم نبدأ", profileTitle: "لنجهّز مكانك.", profileDesc: "تساعدنا هذه التفاصيل على جعل المشاركة أكثر أماناً واهتماماً. رمز سُفرة وحده هو الظاهر للآخرين.",
     adultLegend: "تأكيد العمر", adultText: "أؤكد أن عمري ١٨ عاماً أو أكثر.",
-    genderLegend: "كيف تصف هويتك الجندرية؟", genderHelp: "يساعدنا ذلك على تنسيق تجربة مجتمعية تحترم الجميع.",
+    genderLegend: "كيف تصف هويتك الجندرية؟", genderHelp: "يساعدنا ذلك على تنسيق تجربة مجتمعية تحترم الجميع.", genderReadOnly: "لا يمكن تغيير اختيارك المحفوظ بعد إكمال الإعداد.",
     statusLegend: "أي الخيارات يصفك الآن؟", student: "طالب / طالبة", worker: "أعمل", other: "أخرى",
     woman: "امرأة", man: "رجل", another: "هوية أخرى", saveProfile: "حفظ ومتابعة", saving: "جارٍ حفظ ملفك…",
+    editProfile: "تعديل تفاصيل الملف", updateProfile: "حفظ التغييرات", savingChanges: "جارٍ حفظ التغييرات…", cancelEdit: "إلغاء والعودة إلى الحساب",
     profileError: "تعذر حفظ هذه التفاصيل. حاول مرة أخرى.", retry: "حاول مجدداً", loading: "جارٍ تحميل حسابك الخاص…",
     accountEyebrow: "حسابك في سُفرة", accountTitle: "مكانك محفوظ.", accountDesc: "رمز سُفرة هو هويتك العامة. تبقى تفاصيلك الشخصية خاصة.",
     publicCode: "رمز سُفرة العام", codeHint: "شارك هذا الرمز عندما تحتاج المشاركة المجتمعية إلى هوية. لن يظهر اسمك أو بريدك كملف عام.",
@@ -141,12 +147,16 @@ const copy = {
     passwordMismatch: "كلمتا المرور غير متطابقتين.", passwordError: "تعذرت إضافة كلمة المرور. تحقق من المتطلبات وحاول مجدداً.",
     passwordSaved: "تمت إضافة كلمة المرور إلى حسابك.", passwordEnabled: "كلمة المرور مفعّلة لهذا الحساب.", savePassword: "حفظ كلمة المرور",
     savingPassword: "جارٍ حفظ كلمة المرور…", backAccount: "العودة إلى الحساب", securityLink: "إدارة طرق تسجيل الدخول",
-    continue: "متابعة", emailLabel: "البريد الإلكتروني", signInPassword: "تسجيل الدخول", useAnotherEmail: "استخدم بريداً آخر",
+    continue: "متابعة", emailLabel: "البريد الإلكتروني", signInPasswordLabel: "كلمة المرور", signInPassword: "تسجيل الدخول", useAnotherEmail: "استخدم بريداً آخر",
     continueGoogle: "المتابعة باستخدام Google", authOr: "أو", emailLinkSent: "تحقق من بريدك لفتح رابط تسجيل الدخول الآمن.",
     emailLinkInstructions: "بعد التحقق، أضف كلمة مرور من أمان الحساب قبل المتابعة.",
     emailLinkUnavailable: "لا يمكن لهذا الحساب استخدام رابط البريد. سجّل الدخول عبر Google ثم أضف كلمة مرور من أمان الحساب.",
     authError: "تعذر تسجيل الدخول. حاول مرة أخرى.", checkingEmailLink: "جارٍ التحقق من رابط البريد…",
     emailLinkExpired: "انتهت صلاحية رابط الدخول أو أنه غير صالح. اطلب رابطاً جديداً.", retrySignIn: "العودة لتسجيل الدخول",
+    forgotPassword: "هل نسيت كلمة المرور؟", sendResetCode: "إرسال رمز إعادة التعيين", resetCodeSent: "إذا كان هناك حساب مرتبط بهذا البريد، فقد أرسلنا رمزاً لإعادة تعيين كلمة المرور.",
+    verificationCodeLabel: "رمز التحقق", verifyCode: "تحقق من الرمز", newPasswordLabel: "كلمة المرور الجديدة", newPasswordHelp: "استخدم ١٥ حرفاً على الأقل.", saveNewPassword: "تعيين كلمة مرور جديدة",
+    backToSignIn: "العودة إلى تسجيل الدخول", additionalVerification: "يتطلب هذا الحساب طريقة تحقق إضافية. جرّب طريقة تسجيل دخول أخرى أو تواصل مع الدعم.",
+    popupBlocked: "حظر المتصفح نافذة تسجيل الدخول عبر Google. افتح هذه الصفحة في علامة تبويب جديدة ثم حاول مرة أخرى.",
     noAccount: "جديد في سُفرة؟", signUpAction: "أنشئ حساباً",
     statusStudent: "طالب / طالبة", statusWorker: "أعمل", statusOther: "أخرى", somethingWrong: "حدث خطأ ما",
     recoveryHint: "يحتاج حسابك الحالي إلى الاسترداد قبل المتابعة.", backHome: "العودة للرئيسية",
@@ -275,7 +285,10 @@ function AuthPage({ mode }: { mode: "sign-in" | "sign-up" }) {
   const completionUrl = `${basePath}/auth/complete?returnTo=${encodeURIComponent(destination)}`;
   const absoluteCompletionUrl = `${window.location.origin}${completionUrl}`;
   const securityUrl = `${window.location.origin}${basePath}/auth/complete?returnTo=${encodeURIComponent("/account/security")}`;
-  const googleCallbackUrl = `${window.location.origin}${basePath}/sign-in/sso-callback`;
+  const googleCallbackUrl = new URL(
+    `${window.location.origin}${basePath}/sign-in/sso-callback`,
+  );
+  googleCallbackUrl.searchParams.set("sufraGooglePopup", "1");
   useEffect(() => {
     if (shouldRemember) {
       rememberReturnTo(window.localStorage, destination, window.location.origin);
@@ -296,7 +309,7 @@ function AuthPage({ mode }: { mode: "sign-in" | "sign-up" }) {
                 or: t.authOr,
                 emailLabel: t.emailLabel,
                 continue: t.continue,
-                passwordLabel: t.passwordLabel,
+                passwordLabel: t.signInPasswordLabel,
                 signIn: t.signInPassword,
                 useAnotherEmail: t.useAnotherEmail,
                 linkSent: t.emailLinkSent,
@@ -308,10 +321,21 @@ function AuthPage({ mode }: { mode: "sign-in" | "sign-up" }) {
                 retry: t.retrySignIn,
                 noAccount: t.noAccount,
                 signUp: t.signUpAction,
+                forgotPassword: t.forgotPassword,
+                sendResetCode: t.sendResetCode,
+                resetCodeSent: t.resetCodeSent,
+                verificationCodeLabel: t.verificationCodeLabel,
+                verifyCode: t.verifyCode,
+                newPasswordLabel: t.newPasswordLabel,
+                newPasswordHelp: t.newPasswordHelp,
+                saveNewPassword: t.saveNewPassword,
+                backToSignIn: t.backToSignIn,
+                additionalVerification: t.additionalVerification,
+                popupBlocked: t.popupBlocked,
               }}
               completionUrl={absoluteCompletionUrl}
               securityUrl={securityUrl}
-              googleCallbackUrl={googleCallbackUrl}
+              googleCallbackUrl={googleCallbackUrl.toString()}
               onPasswordSetupRequired={setPasswordSetupRequired}
             />
             : <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in?returnTo=${encodeURIComponent(destination)}`} forceRedirectUrl={completionUrl} fallbackRedirectUrl={completionUrl} />}
@@ -344,6 +368,7 @@ function ErrorPanel({ message, retry }: { message: string; retry: () => void }) 
 function ProfilePage() {
   const t = useCopy();
   const [, navigate] = useLocation();
+  const editMode = new URLSearchParams(window.location.search).get("edit") === "1";
   const [snapshot, setSnapshot] = useState<AccountSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
@@ -373,19 +398,28 @@ function ProfilePage() {
   const recoveryText = t.recoveryText;
   if (error) return <Layout><main className="page-frame profile-layout">{error instanceof ApiError && error.code === "account_recovery_required" ? <RecoveryNotice /> : <ErrorPanel message={getApiErrorMessage(error, t.profileError, recoveryText)} retry={load} />}</main></Layout>;
   if (snapshot?.state === "unverified") return <Layout><main className="page-frame profile-layout"><div className="profile-intro"><span className="eyebrow">{t.profileEyebrow}</span><h1>{t.unverifiedTitle}</h1><p>{t.unverifiedDesc}</p></div><div className="surface-card"><Link href={`/sign-up/verify-email-address?returnTo=${encodeURIComponent(`/profile?returnTo=${encodeURIComponent(destination)}`)}`} className="button-primary">{t.continueVerification}</Link></div></main></Layout>;
-  if (snapshot?.state === "ready" || snapshot?.state === "stopped") return <Redirect to={destination} />;
+  if ((snapshot?.state === "ready" || snapshot?.state === "stopped") && !editMode) return <Redirect to={destination} />;
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitError("");
-    if (!adultConfirmed || !gender || !profileStatus) return;
+    if (
+      !adultConfirmed ||
+      !gender ||
+      !profileStatus ||
+      (!editMode && gender !== "woman" && gender !== "man")
+    ) return;
     setSaving(true);
     try {
       const input: ProfileInput = { adultConfirmed: true, gender, profileStatus };
       const result = await saveAccountProfile(input);
       setSnapshot(result);
-      clearReturnTo(window.localStorage);
-      navigate(destination);
+      if (editMode) {
+        navigate("/account");
+      } else {
+        clearReturnTo(window.localStorage);
+        navigate(destination);
+      }
     } catch (caught) {
       if (caught instanceof ApiError && caught.code === "account_recovery_required") {
         setSubmitError(t.recoveryText);
@@ -396,13 +430,15 @@ function ProfilePage() {
   const genderLabel: Record<Gender, string> = { woman: t.woman, man: t.man, another: t.another };
   const statusLabel: Record<ProfileStatus, string> = { student: t.student, worker: t.worker, other: t.other };
   return <Layout><main className="page-frame profile-layout animate-in">
-    <div className="profile-intro"><span className="eyebrow">{t.profileEyebrow}</span><h1>{t.profileTitle}</h1><p>{t.profileDesc}</p></div>
+    {editMode && <nav className="account-nav" aria-label="Account navigation"><Link href="/account">{t.account}</Link><Link href="/account/security">{t.security}</Link></nav>}
+    <div className="profile-intro"><span className="eyebrow">{t.profileEyebrow}</span><h1>{editMode ? t.editProfile : t.profileTitle}</h1><p>{t.profileDesc}</p></div>
     <form className="profile-form" onSubmit={submit}>
       {submitError && <div className={submitError === t.recoveryText ? "notice-recovery" : "form-error"} role="alert">{submitError}{submitError === t.recoveryText && <><br /><Link className="inline-nav" href="/sign-in/forgot-password">{t.recoveryAction}</Link></>}</div>}
       <fieldset className="field-group"><legend>{t.adultLegend}</legend><div className="check-row"><input id="adult" type="checkbox" checked={adultConfirmed} onChange={(event) => setAdultConfirmed(event.target.checked)} required /><label htmlFor="adult">{t.adultText}</label></div></fieldset>
-      <fieldset className="field-group"><legend>{t.genderLegend}</legend><p className="field-help">{t.genderHelp}</p><div className="choice-grid">{genders.map((value) => <div className="choice-card" key={value}><input id={`gender-${value}`} type="radio" name="gender" value={value} checked={gender === value} onChange={() => setGender(value)} required /><label htmlFor={`gender-${value}`}>{genderLabel[value]}</label></div>)}</div></fieldset>
+      <fieldset className="field-group" disabled={editMode}><legend>{t.genderLegend}</legend><p className="field-help">{editMode ? t.genderReadOnly : t.genderHelp}</p><div className="choice-grid">{genders.map((value) => <div className="choice-card" key={value}><input id={`gender-${value}`} type="radio" name="gender" value={value} checked={gender === value} onChange={() => setGender(value)} required /><label htmlFor={`gender-${value}`}>{genderLabel[value]}</label></div>)}</div>{editMode && gender === "another" && <p className="field-help">{genderLabel.another}</p>}</fieldset>
       <fieldset className="field-group"><legend>{t.statusLegend}</legend><div className="choice-grid">{profileStatuses.map((value) => <div className="choice-card" key={value}><input id={`status-${value}`} type="radio" name="profileStatus" value={value} checked={profileStatus === value} onChange={() => setProfileStatus(value)} required /><label htmlFor={`status-${value}`}>{statusLabel[value]}</label></div>)}</div></fieldset>
-      <button className="form-submit" type="submit" disabled={saving || !adultConfirmed || !gender || !profileStatus}>{saving ? t.saving : t.saveProfile}</button>
+      <button className="form-submit" type="submit" disabled={saving || !adultConfirmed || !gender || !profileStatus}>{saving ? (editMode ? t.savingChanges : t.saving) : (editMode ? t.updateProfile : t.saveProfile)}</button>
+      {editMode && <p><Link className="inline-nav" href="/account">{t.cancelEdit}</Link></p>}
     </form>
   </main></Layout>;
 }
@@ -459,7 +495,7 @@ function AccountPage() {
   }
   return <Layout><main className="page-frame account-main animate-in">
     <div className="page-top"><div><span className="eyebrow">{t.accountEyebrow}</span><h1>{t.accountTitle}</h1><p>{t.accountDesc}</p></div></div>
-    <nav className="account-nav" aria-label="Account navigation"><Link href="/account" aria-current="page">{t.account}</Link><Link href="/account/security">{t.security}</Link></nav>
+    <nav className="account-nav" aria-label="Account navigation"><Link href="/account" aria-current="page">{t.account}</Link><Link href="/account/security">{t.security}</Link><Link href="/profile?edit=1">{t.editProfile}</Link></nav>
     <div className="account-grid">
       <section className="surface-card profile-code"><div><span className="card-label">{t.publicCode}</span><div className="public-code">{account.publicCode}</div><p className="code-caption">{t.codeHint}</p></div><span className="card-label">SUFRA · PRIVATE BY DESIGN</span></section>
       <section className="surface-card"><div className="status-row"><span className="status-name">{t.accountState}</span><span className={`status-badge ${account.accountStatus === "stopped" ? "stopped" : ""}`}>{account.accountStatus === "active" ? t.active : t.stopped}</span></div><div className="status-row"><span className="status-name">{t.profileState}</span><span className={`status-badge ${account.profileComplete ? "" : "pending"}`}>{account.profileComplete ? t.complete : t.incomplete}</span></div></section>
@@ -539,11 +575,27 @@ function SsoCallbackPage() {
   const t = useCopy();
   const [, navigate] = useLocation();
   const completionUrl = `${window.location.origin}${basePath}/auth/complete?returnTo=${encodeURIComponent("/account")}`;
+  const isGooglePopup = new URLSearchParams(window.location.search).get("sufraGooglePopup") === "1";
   return <Layout><main className="page-frame profile-layout">
     <div className="surface-card"><p>{t.loading}</p>
       <HandleSSOCallback
         navigateToApp={({ decorateUrl }) => {
           const url = decorateUrl(completionUrl);
+          if (isGooglePopup) {
+            const message = { type: "sufra-google-sign-in-complete", redirectUrl: url };
+            try {
+              window.opener?.postMessage(message, window.location.origin);
+            } catch {
+              // BroadcastChannel below provides a same-origin fallback when the opener is isolated.
+            }
+            if (typeof BroadcastChannel !== "undefined") {
+              const channel = new BroadcastChannel("sufra-google-sign-in");
+              channel.postMessage(message);
+              channel.close();
+            }
+            window.close();
+            return;
+          }
           if (/^https?:\/\//.test(url)) window.location.href = url;
           else navigate(stripBase(url));
         }}

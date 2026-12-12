@@ -213,6 +213,21 @@ test("rejects incomplete profile input and reports profile readiness", async () 
   assert.equal(invalid.status, 400);
   assert.equal(pool.row, null);
 
+  const invalidValues = await fetch(`${app.url}/api/account/profile`, {
+    method: "PUT",
+    headers: {
+      "content-type": "application/json",
+      "x-test-user": "user-1",
+    },
+    body: JSON.stringify({
+      adultConfirmed: true,
+      gender: "prefer-not-to-say",
+      profileStatus: "student",
+    }),
+  });
+  assert.equal(invalidValues.status, 400);
+  assert.equal(pool.row, null);
+
   const saved = await fetch(`${app.url}/api/account/profile`, {
     method: "PUT",
     headers: {
@@ -229,12 +244,54 @@ test("rejects incomplete profile input and reports profile readiness", async () 
   const body = await saved.json();
   assert.equal(body.state, "ready");
   assert.equal(body.account.profileComplete, true);
+  assert.equal(body.account.publicCode, (pool.row as AccountRow | null)?.public_code);
+  assert.equal(body.account.accountStatus, "active");
   assert.equal(JSON.stringify(body).includes(testEmail), false);
 
   const eligibility = await fetch(`${app.url}/api/account/participation-check`, {
     headers: { "x-test-user": "user-1" },
   });
   assert.deepEqual(await eligibility.json(), { allowed: true, reason: null });
+});
+
+test("keeps a paused member's saved gender while updating other profile details", async () => {
+  const pool = new TestPool();
+  pool.row = account({
+    account_status: "stopped",
+    gender: "another",
+    profile_status: "student",
+    adult_confirmed_at: new Date("2026-02-01T00:00:00.000Z"),
+  });
+  const app = await startTestApp(pool, {
+    clerkUserId: "user-1",
+    primaryEmail: testEmail,
+    emailVerified: true,
+  });
+  servers.push(app.server);
+
+  const response = await fetch(`${app.url}/api/account/profile`, {
+    method: "PUT",
+    headers: {
+      "content-type": "application/json",
+      "x-test-user": "user-1",
+    },
+    body: JSON.stringify({
+      adultConfirmed: true,
+      gender: "woman",
+      profileStatus: "worker",
+    }),
+  });
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.state, "stopped");
+  assert.equal(body.account.publicCode, "#746281");
+  assert.equal(body.account.accountStatus, "stopped");
+  assert.equal(body.account.gender, "another");
+  assert.equal(body.account.profileStatus, "worker");
+  assert.equal(pool.row?.public_code, "#746281");
+  assert.equal(pool.row?.account_status, "stopped");
+  assert.equal(pool.row?.gender, "another");
 });
 
 test("stopped accounts cannot use participant eligibility", async () => {
