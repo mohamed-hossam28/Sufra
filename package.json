@@ -30,6 +30,7 @@
   },
   "devDependencies": {
     "@types/express": "^5.0.6",
+    "@types/google.maps": "^3.67.1",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",

@@ -1,0 +1,243 @@
+/// <reference types="google.maps" />
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation } from "wouter";
+import type { MarketplaceListing, OfferKind } from "../lib/account";
+import { getListings } from "../lib/api";
+import { OfferCard } from "./MarketplaceViews";
+import { OfferAreaPicker } from "./OfferAreaPicker";
+import { loadGoogleMaps, resolveApproximateListingCenter } from "./googleMaps";
+import {
+  distanceBetweenKm,
+  filterMarketplaceListings,
+  formatDistanceFromSelectedArea,
+} from "../lib/listing-discovery";
+import type { ApproximateCenter, DiscoveryArea } from "../lib/listing-discovery";
+
+type Language = "en" | "ar";
+const text = {
+  en: {
+    title: "Offers around the table",
+    subtitle: "Browse neighborhood iftar offers. Rahman tables are open walk-in gatherings; seats and meals show approximate areas only.",
+    all: "All offers", seat: "Iftar seats", meal: "Extra meals", rahman: "Rahman tables",
+    date: "Event date", anyDate: "Any date", list: "List", map: "Map", exact: "Exact public pin",
+    approximate: "Approximate area only", empty: "No available offers match these filters.",
+    retry: "Try again", failed: "Offers could not be loaded.", signIn: "Sign in", join: "Join Sufra",
+    mapHint: "Exact pins mark public Rahman tables. Seats and meals are approximate areas, never private addresses.",
+    mapFailed: "The map could not load. Approximate area labels are still available below.",
+    upcoming: "Upcoming", serving: "Serving now", full: "At capacity",
+    walkins: "expected walk-ins", nearby: "Include nearby areas in the same country",
+  },
+  ar: {
+    title: "عروض الإفطار حول المائدة",
+    subtitle: "تصفح عروض الإفطار في الأحياء. موائد الرحمن مفتوحة للجميع دون حجز؛ وتعرض المقاعد والوجبات مناطق تقريبية فقط.",
+    all: "كل العروض", seat: "مقاعد إفطار", meal: "وجبات إضافية", rahman: "موائد الرحمن",
+    date: "تاريخ الفعالية", anyDate: "كل التواريخ", list: "قائمة", map: "خريطة", exact: "موقع عام دقيق",
+    approximate: "منطقة تقريبية فقط", empty: "لا توجد عروض متاحة تطابق هذه التصفية.",
+    retry: "حاول مجدداً", failed: "تعذر تحميل العروض.", signIn: "تسجيل الدخول", join: "انضم إلى سُفرة",
+    mapHint: "الدبابيس الدقيقة لموائد الرحمن العامة. أما المقاعد والوجبات فتظهر مناطق تقريبية فقط.",
+    mapFailed: "تعذر تحميل الخريطة. لا تزال أسماء المناطق التقريبية متاحة أدناه.",
+    upcoming: "قادمة", serving: "التقديم جارٍ", full: "اكتمل العدد",
+    walkins: "زائر متوقع", nearby: "ضم المناطق القريبة في الدولة نفسها",
+  },
+} as const;
+
+export function SharedOffersMap({ listings, language }: { listings: MarketplaceListing[]; language: Language }) {
+  const [error, setError] = useState(false);
+  const mapRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    let map: google.maps.Map | undefined;
+    let overlays: Array<google.maps.Marker | google.maps.Circle> = [];
+    let alive = true;
+    loadGoogleMaps().then(async () => {
+      if (!alive || !mapRef.current) return;
+      const approximate = listings.filter((item) => item.type !== "rahman");
+      const approximateCenters = await Promise.all(approximate.map((listing) => resolveApproximateListingCenter(listing)));
+      if (!alive) return;
+      const pinned = listings.filter((item) => item.type === "rahman" && item.latitude !== null && item.longitude !== null);
+      const firstCenter = pinned[0]
+        ? { lat: pinned[0].latitude!, lng: pinned[0].longitude! }
+        : approximateCenters.find((center): center is ApproximateCenter => center !== null) || { lat: 30.0444, lng: 31.2357 };
+      map = new google.maps.Map(mapRef.current, {
+        center: firstCenter,
+        zoom: 11,
+        mapTypeControl: false,
+        streetViewControl: false,
+        fullscreenControl: true,
+      });
+      const bounds = new google.maps.LatLngBounds();
+      pinned.forEach((listing) => {
+        const position = { lat: listing.latitude!, lng: listing.longitude! };
+        bounds.extend(position);
+        const marker = new google.maps.Marker({
+          map,
+          position,
+          title: listing.table_name || listing.public_place_name || "Rahman table",
+          zIndex: 3,
+        });
+        const safeTitle = (listing.table_name || "Rahman table").replace(/[<>&"]/g, "");
+        const safePlace = (listing.public_place_name || "").replace(/[<>&"]/g, "");
+        const info = new google.maps.InfoWindow({ content: `<strong>${safeTitle}</strong><br>${safePlace}` });
+        marker.addListener("click", () => info.open({ map, anchor: marker }));
+        overlays.push(marker);
+      });
+      approximate.forEach((listing, index) => {
+        const center = approximateCenters[index];
+        if (!center) return;
+        bounds.extend(center);
+        const isSeat = listing.type === "seat";
+        const circle = new google.maps.Circle({
+          map,
+          center,
+          radius: 1100,
+          fillColor: isSeat ? "#c88a1a" : "#795077",
+          fillOpacity: 0.18,
+          strokeColor: isSeat ? "#a86e08" : "#624268",
+          strokeOpacity: 0.7,
+          strokeWeight: 1,
+          clickable: true,
+        });
+        const info = new google.maps.InfoWindow({
+          content: `<strong>${isSeat ? text[language].seat : text[language].meal}</strong><br>${listing.area_name}, ${listing.city} · ${text[language].approximate}`,
+          position: center,
+        });
+        circle.addListener("click", () => info.open({ map }));
+        overlays.push(circle);
+      });
+      if (!bounds.isEmpty()) {
+        map.fitBounds(bounds, 48);
+        if (pinned.length + approximateCenters.filter(Boolean).length === 1) map.setZoom(13);
+      }
+    }).catch(() => setError(true));
+    return () => { alive = false; overlays.forEach((overlay) => overlay.setMap(null)); };
+  }, [language, listings]);
+  const copy = text[language];
+  const approximate = listings.filter((item) => item.type !== "rahman");
+  return <section className="public-map-surface" aria-label={copy.map}>
+    <div className="juice-map-container public-google-map">
+      <div ref={mapRef} role="application" aria-label={copy.map} />
+      <p className="juice-map-legend">{error ? copy.mapFailed : copy.mapHint}</p>
+    </div>
+    {!!approximate.length && <aside className="approximate-area-list" aria-label={copy.approximate}>
+      <h2>{copy.approximate}</h2>
+      <ul>{approximate.map((listing) => <li key={listing.id}><span>{listing.area_name}, {listing.city}</span><small>{listing.type === "seat" ? text[language].seat : text[language].meal}</small></li>)}</ul>
+    </aside>}
+  </section>;
+}
+
+export function PublicOffersPage({ language, setLanguage }: { language: Language; setLanguage: (language: Language) => void }) {
+  const t = text[language];
+  const [, navigate] = useLocation();
+  const params = new URLSearchParams(window.location.search);
+  const initialKind = params.get("type");
+  const [kind, setKind] = useState<"all" | OfferKind>(initialKind === "rahman" || initialKind === "seat" || initialKind === "meal" ? initialKind : "all");
+  const [date, setDate] = useState(params.get("date") || "");
+  const [mode, setMode] = useState<"list" | "map">("list");
+  const [listings, setListings] = useState<MarketplaceListing[]>([]);
+  const [selectedArea, setSelectedArea] = useState<DiscoveryArea | null>(null);
+  const [includeNearby, setIncludeNearby] = useState(false);
+  const [areaCenters, setAreaCenters] = useState<Map<string, ApproximateCenter>>(new Map());
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const isAr = language === "ar";
+
+  async function refresh() {
+    setLoading(true); setError("");
+    try {
+      const result = await getListings();
+      setListings(result.listings.filter((item) => item.type !== "rahman" || (!["cancelled", "ended"].includes(item.service_status || "") && item.status !== "cancelled")));
+    } catch { setError(t.failed); } finally { setLoading(false); }
+  }
+  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    if (!selectedArea || !includeNearby) {
+      setAreaCenters(new Map());
+      return;
+    }
+    let canceled = false;
+    const candidates = listings.slice(0, 40);
+    void Promise.all(candidates.map(async (listing) => {
+      if (listing.type === "rahman" && listing.latitude !== null && listing.longitude !== null) {
+        return [listing.id, { lat: listing.latitude, lng: listing.longitude }] as const;
+      }
+      if (listing.type === "rahman") return [listing.id, null] as const;
+      return [listing.id, await resolveApproximateListingCenter(listing)] as const;
+    }))
+      .then((results) => {
+        if (canceled) return;
+        setAreaCenters(new Map(results.filter((entry): entry is readonly [string, ApproximateCenter] => entry[1] !== null)));
+      });
+    return () => { canceled = true; };
+  }, [includeNearby, listings, selectedArea]);
+  const filtered = useMemo(() => filterMarketplaceListings(listings, {
+    kind,
+    eventDate: date,
+    area: selectedArea,
+    includeNearby,
+    centers: areaCenters,
+  }), [areaCenters, date, includeNearby, kind, listings, selectedArea]);
+  const filters: Array<"all" | OfferKind> = ["all", "seat", "meal", "rahman"];
+
+  return <div className="juice-state-page" dir={isAr ? "rtl" : "ltr"}>
+    <header className="site-header">
+      <Link href="/" className="brand-link" aria-label="Sufra"><img src="/sufra-logo.svg" alt="Sufra سُفرة" /></Link>
+      <nav className="header-actions" aria-label={isAr ? "التنقل" : "Navigation"}>
+        <button type="button" className="juice-lang-toggle" onClick={() => setLanguage(isAr ? "en" : "ar")}>{isAr ? "English" : "العربية"}</button>
+        <Link href="/sign-in" className="quiet-link">{t.signIn}</Link><Link href="/sign-up" className="header-cta">{t.join}</Link>
+      </nav>
+    </header>
+    <main className="juice-public-main public-offers-main">
+      <div className="juice-page-header"><div><span className="eyebrow">{isAr ? "سُفرة · اكتشف" : "SUFRA · DISCOVER"}</span><h1 className="juice-page-title">{t.title}</h1><p className="juice-public-subtitle">{t.subtitle}</p></div>
+        <div className="juice-view-toggle" role="group" aria-label={isAr ? "طريقة العرض" : "View mode"}>
+          <button type="button" className={mode === "list" ? "active" : ""} onClick={() => setMode("list")}>{t.list}</button>
+          <button type="button" className={mode === "map" ? "active" : ""} onClick={() => setMode("map")}>{t.map}</button>
+        </div>
+      </div>
+      <div className="juice-controls-row">
+        <div className="juice-filter-chips" role="tablist" aria-label={isAr ? "أنواع العروض" : "Offer types"}>
+          {filters.map((value) => <button key={value} type="button" role="tab" aria-selected={kind === value} className={`juice-chip${kind === value ? " active" : ""}`} onClick={() => setKind(value)}>{value === "all" ? t.all : t[value]}</button>)}
+        </div>
+        <label className="public-date-filter">{t.date}<input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
+      </div>
+      <OfferAreaPicker
+        language={language}
+        selectedArea={selectedArea}
+        onSelect={(area) => { setSelectedArea(area); setIncludeNearby(false); }}
+        onClear={() => { setSelectedArea(null); setIncludeNearby(false); }}
+      />
+      {selectedArea && selectedArea.latitude !== undefined && selectedArea.longitude !== undefined && <label className="nearby-area-toggle">
+        <input type="checkbox" checked={includeNearby} onChange={(event) => setIncludeNearby(event.target.checked)} />
+        <span>{t.nearby}</span>
+      </label>}
+      {loading ? <div className="juice-offers-grid" aria-busy="true" aria-label={isAr ? "جارٍ تحميل العروض" : "Loading offers"}>{[0,1,2].map((item) => <div key={item} className="surface-card"><div className="skeleton skeleton-block" /><div className="skeleton skeleton-line" /></div>)}</div>
+        : error ? <section className="juice-empty-state" role="alert"><h2>{error}</h2><button type="button" className="juice-btn-primary" onClick={() => void refresh()}>{t.retry}</button></section>
+          : mode === "map" ? <SharedOffersMap listings={filtered} language={language} />
+             : filtered.length ? <div className="juice-offers-grid">{filtered.map((listing) => {
+               const center = areaCenters.get(listing.id);
+               const distanceLabel = selectedArea?.latitude !== undefined && selectedArea.longitude !== undefined && includeNearby && center && listing.type !== "rahman"
+                 ? formatDistanceFromSelectedArea(distanceBetweenKm(
+                   { lat: selectedArea.latitude, lng: selectedArea.longitude },
+                   center,
+                 ), language)
+                 : undefined;
+               return listing.type === "rahman"
+                 ? <RahmanOfferCard key={listing.id} listing={listing} language={language} />
+                 : <OfferCard key={listing.id} listing={listing} language={language} isOwn={false} distanceLabel={distanceLabel} onRequest={() => navigate(`/sign-in?returnTo=${encodeURIComponent("/offers")}`)} onManageOwn={() => undefined} />;
+             })}</div>
+              : <section className="juice-empty-state"><h2>{t.empty}</h2><button className="juice-btn-secondary" type="button" onClick={() => { setKind("all"); setDate(""); }}>{t.all}</button></section>}
+    </main>
+  </div>;
+}
+
+function RahmanOfferCard({ listing, language }: { listing: MarketplaceListing; language: Language }) {
+  const t = text[language];
+  const serviceStatus = listing.service_status === "serving" ? t.serving : listing.service_status === "full" ? t.full : t.upcoming;
+  const date = new Intl.DateTimeFormat(language === "ar" ? "ar-EG" : "en-US", { dateStyle: "medium", timeZone: listing.time_zone }).format(new Date(listing.start_at));
+  return <article className="juice-offer-card rahman-offer-card">
+    <div className="juice-offer-media rahman-media"><span className="juice-type-badge juice-type-rahman">{t.rahman}</span><span className="rahman-pin-mark" aria-hidden="true" /></div>
+    <div className="juice-offer-body"><h2 className="juice-offer-title">{listing.table_name || listing.public_place_name}</h2>
+      <div className="juice-offer-meta"><div className="juice-meta-line">{listing.public_place_name}, {listing.area_name}, {listing.city} · {t.exact}</div><div className="juice-meta-line">{date} · {new Intl.DateTimeFormat(language === "ar" ? "ar-EG" : "en-US", { timeZone: listing.time_zone, hour: "numeric", minute: "2-digit" }).format(new Date(listing.start_at))}–{new Intl.DateTimeFormat(language === "ar" ? "ar-EG" : "en-US", { timeZone: listing.time_zone, hour: "numeric", minute: "2-digit" }).format(new Date(listing.end_at))}</div><div className="juice-meta-line"><strong>{serviceStatus}</strong> · {listing.expected_walk_in_count ?? 0} {t.walkins}</div></div>
+      <p>{listing.table_description || listing.description}</p><Link href={`/offers/${encodeURIComponent(listing.id)}`} className="juice-btn-primary">{language === "ar" ? "تفاصيل المائدة" : "Table details"}</Link>
+    </div>
+  </article>;
+}

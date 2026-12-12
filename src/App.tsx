@@ -6,7 +6,8 @@ import { enUS, arSA } from "@clerk/localizations";
 import { shadcn } from "@clerk/themes";
 import { Router as WouterRouter, Route, Switch, Redirect, Link, useLocation } from "wouter";
 import { OverviewShell } from "./components/OverviewShell";
-import { PublicRahmanTablesPage } from "./components/PublicRahmanTablesPage";
+import { PublicOffersPage } from "./components/PublicOffersPage";
+import { RahmanTableDetail } from "./components/RahmanTableDetail";
 import { SignInFlow } from "./components/SignInFlow";
 import {
   genders,
@@ -194,6 +195,7 @@ function Header() {
     <div className="header-actions">
       <button className="language-button" type="button" onClick={() => setLanguage(language === "en" ? "ar" : "en")} aria-label={language === "en" ? "Switch language to Arabic" : "Switch language to English"}>{t.languageSwitch}</button>
       <Show when="signed-out">
+        <Link href="/offers" className="quiet-link">{language === "ar" ? "العروض" : "Offers"}</Link>
         <Link href="/rahman-tables" className="quiet-link">{language === "ar" ? "موائد الرحمن" : "Rahman tables"}</Link>
         <Link href="/sign-in" className="quiet-link">{t.signIn}</Link>
         <Link href="/sign-up" className="header-cta">{t.getStarted}</Link>
@@ -817,14 +819,15 @@ function ClerkProviderWithRoutes({
         <Show when="signed-out"><AuthPage mode="sign-up" /></Show>
       </Route>
       <Route path="/auth/complete/*?"><AfterAuthRedirect /></Route>
-      <Route path="/rahman-tables"><PublicRahmanTablesPage language={language} setLanguage={setLanguage} /></Route>
+      <Route path="/rahman-tables"><Redirect to="/offers?type=rahman" /></Route>
+      <Route path="/offers/:listingId"><RahmanTableDetail language={language} setLanguage={setLanguage} /></Route>
       <Route path="/overview">
         <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="explore" basePath={basePath} /></Show>
         <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/overview${window.location.search}${window.location.hash}`)}`} /></Show>
       </Route>
       <Route path="/offers">
         <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="explore" basePath={basePath} /></Show>
-        <Show when="signed-out"><Redirect to={`/sign-in?returnTo=${encodeURIComponent(`/offers${window.location.search}${window.location.hash}`)}`} /></Show>
+        <Show when="signed-out"><PublicOffersPage language={language} setLanguage={setLanguage} /></Show>
       </Route>
       <Route path="/bookings">
         <Show when="signed-in"><OverviewShell language={language} setLanguage={setLanguage} activeView="bookings" basePath={basePath} /></Show>

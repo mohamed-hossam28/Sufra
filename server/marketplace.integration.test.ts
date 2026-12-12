@@ -115,6 +115,21 @@ function eventSchedule(minutesAhead: number) {
   return eventScheduleFor(new Date(Date.now() + minutesAhead * 60_000));
 }
 
+function timedEventSchedule(minutesAhead: number, servingMinutes = 90) {
+  const start = new Date(Date.now() + minutesAhead * 60_000);
+  let end = new Date(start.getTime() + servingMinutes * 60_000);
+  if (start.toISOString().slice(0, 10) !== end.toISOString().slice(0, 10)) {
+    start.setUTCDate(start.getUTCDate() + 1);
+    start.setUTCHours(18, 0, 0, 0);
+    end = new Date(start.getTime() + servingMinutes * 60_000);
+  }
+  return {
+    ...eventScheduleFor(start),
+    startTime: start.toISOString().slice(11, 16),
+    endTime: end.toISOString().slice(11, 16),
+  };
+}
+
 async function publishSeat(app: TestApi, host: TestUser, capacity: number, minutesAhead = 60) {
   const result = await api<{ id: string }>(
     app,
@@ -338,7 +353,7 @@ test("API serializes last-place races and the three-pending-request cap", async 
   }
 });
 
-test("verified incomplete profiles may browse but cannot book; unverified users are denied", async () => {
+test("public offer discovery is signed out while booking still requires a complete profile", async () => {
   const host = await createUser();
   const incomplete = await createUser();
   const unverified = await createUser();
@@ -352,11 +367,17 @@ test("verified incomplete profiles may browse but cannot book; unverified users 
     unverified.identity.emailVerified = false;
     const listingId = await publishSeat(app, host, 2);
 
-    const publicDenied = await fetch(`${app.url}/api/listings`);
-    assert.equal(publicDenied.status, 401);
-    const unverifiedBrowse = await api<{ code: string }>(app, unverified, "/api/listings");
-    assert.equal(unverifiedBrowse.status, 403);
-    assert.equal(unverifiedBrowse.data.code, "email_unverified");
+    const publicBrowse = await fetch(`${app.url}/api/listings`);
+    assert.equal(publicBrowse.status, 200);
+    const publicData = await publicBrowse.json() as { listings: Array<{ id: string }> };
+    assert.ok(publicData.listings.some((listing) => listing.id === listingId));
+    const unverifiedBrowse = await api<{ listings: Array<{ id: string }> }>(
+      app,
+      unverified,
+      "/api/listings",
+    );
+    assert.equal(unverifiedBrowse.status, 200);
+    assert.ok(unverifiedBrowse.data.listings.some((listing) => listing.id === listingId));
     const incompleteBrowse = await api<{ listings: Array<{ id: string }> }>(
       app,
       incomplete,
@@ -374,6 +395,138 @@ test("verified incomplete profiles may browse but cannot book; unverified users 
     assert.equal(incompleteBooking.data.code, "profile_incomplete");
   } finally {
     await cleanup([host, incomplete, unverified]);
+  }
+});
+
+test("Rahman tables publish public pins, remain walk-in only, and preserve direct canceled status", async () => {
+  const host = await createUser();
+  const guest = await createUser();
+  const app = await startApi([host, guest]);
+  try {
+    const schedule = timedEventSchedule(45);
+    const cairoSchedule = {
+      ...eventScheduleFor(new Date(`${schedule.eventDate}T${schedule.startTime}:00.000Z`)),
+      startTime: schedule.startTime,
+      endTime: schedule.endTime,
+    };
+    const created = await api<{ id: string }>(app, host, "/api/listings/rahman", {
+      ...cairoSchedule,
+      tableName: "Nasr City Community Iftar",
+      description: "Open walk-in iftar with water, dates, and a shared meal.",
+      placeName: "Abbas El-Akkad Street, Nasr City, Cairo",
+      latitude: 30.0614,
+      longitude: 31.3438,
+      expectedWalkInCount: 180,
+    });
+    const usTable = await api<{ id: string }>(app, host, "/api/listings/rahman", {
+      ...cairoSchedule,
+      areaPlaceId: "test-place-us-georgetown",
+      areaName: "Georgetown",
+      city: "Washington",
+      countryCode: "US",
+      tableName: "Georgetown Community Iftar",
+      description: "A public walk-in iftar in Washington.",
+      placeName: "Georgetown, Washington, DC",
+      latitude: 38.9072,
+      longitude: -77.0369,
+      expectedWalkInCount: 70,
+    });
+    assert.equal(created.status, 201);
+    assert.equal(usTable.status, 201);
+    const seatId = await publishSeat(app, host, 2, 45);
+
+    const publicBrowse = await fetch(`${app.url}/api/listings`);
+    assert.equal(publicBrowse.status, 200);
+    const { listings } = await publicBrowse.json() as {
+      listings: Array<Record<string, unknown>>;
+    };
+    const table = listings.find((listing) => listing.id === created.data.id);
+    const usListing = listings.find((listing) => listing.id === usTable.data.id);
+    const seatListing = listings.find((listing) => listing.id === seatId);
+    assert.ok(table);
+    assert.ok(usListing);
+    assert.ok(seatListing);
+    assert.equal(table.type, "rahman");
+    assert.equal(table.service_status, "upcoming");
+    assert.equal(table.public_place_name, "Abbas El-Akkad Street, Nasr City, Cairo");
+    assert.equal(table.latitude, 30.0614);
+    assert.equal(table.longitude, 31.3438);
+    assert.equal(table.expected_walk_in_count, 180);
+    assert.equal(usListing.country_code, "US");
+    assert.equal(usListing.city, "Washington");
+    assert.equal(seatListing.latitude, null);
+    assert.equal(seatListing.longitude, null);
+
+    const booking = await api<{ code: string }>(
+      app,
+      guest,
+      `/api/listings/${created.data.id}/bookings`,
+      { quantity: 1, groupAdults: 1, groupChildren: 0, note: "" },
+    );
+    assert.equal(booking.status, 409);
+    assert.equal(booking.data.code, "rahman_table_not_bookable");
+
+    const prematureUpdate = await api<{ code: string }>(
+      app,
+      host,
+      `/api/listings/${created.data.id}/service-status`,
+      { serviceStatus: "full" },
+      "PATCH",
+    );
+    assert.equal(prematureUpdate.status, 409);
+    assert.equal(prematureUpdate.data.code, "service_not_started");
+
+    await pool.query(
+      `update listing_registry set event_date = $2, time_zone = 'UTC' where id = $1`,
+      [created.data.id, new Date().toISOString().slice(0, 10)],
+    );
+    await pool.query(
+      `update rahman_tables set serving_start = '00:00', serving_end = '23:59' where listing_id = $1`,
+      [created.data.id],
+    );
+    const markFull = await api<{ updated: boolean }>(
+      app,
+      host,
+      `/api/listings/${created.data.id}/service-status`,
+      { serviceStatus: "full" },
+      "PATCH",
+    );
+    assert.equal(markFull.status, 200);
+    const fullBrowse = await fetch(`${app.url}/api/listings`);
+    const fullData = await fullBrowse.json() as {
+      listings: Array<{ id: string; service_status: string }>;
+    };
+    assert.equal(fullData.listings.find((listing) => listing.id === created.data.id)?.service_status, "full");
+    const reopen = await api<{ updated: boolean }>(
+      app,
+      host,
+      `/api/listings/${created.data.id}/service-status`,
+      { serviceStatus: "serving" },
+      "PATCH",
+    );
+    assert.equal(reopen.status, 200);
+
+    const cancel = await api<{ cancelled: boolean }>(
+      app,
+      host,
+      `/api/listings/${created.data.id}/cancel`,
+      {},
+    );
+    assert.equal(cancel.status, 200);
+    const hiddenFromBrowse = await fetch(`${app.url}/api/listings`);
+    const hiddenData = await hiddenFromBrowse.json() as {
+      listings: Array<{ id: string }>;
+    };
+    assert.ok(!hiddenData.listings.some((listing) => listing.id === created.data.id));
+    assert.ok(hiddenData.listings.some((listing) => listing.id === usTable.data.id));
+
+    const direct = await fetch(`${app.url}/api/listings/${created.data.id}`);
+    assert.equal(direct.status, 200);
+    const directData = await direct.json() as { listing: Record<string, unknown> };
+    assert.equal(directData.listing.status, "cancelled");
+    assert.equal(directData.listing.service_status, "cancelled");
+  } finally {
+    await cleanup([host, guest]);
   }
 });
 

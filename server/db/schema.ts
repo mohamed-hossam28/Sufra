@@ -2,6 +2,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -109,7 +110,7 @@ export const listingRegistry = pgTable(
     cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: "date" }),
   },
   (table) => [
-    check("listing_registry_type_check", sql`${table.type} in ('seat', 'meal')`),
+    check("listing_registry_type_check", sql`${table.type} in ('seat', 'meal', 'rahman')`),
     check(
       "listing_registry_status_check",
       sql`${table.status} in ('published', 'cancelled', 'hidden')`,
@@ -164,6 +165,31 @@ export const mealOffers = pgTable(
   (table) => [
     check("meal_offers_capacity_check", sql`${table.capacity} between 1 and 100`),
     check("meal_offers_time_order_check", sql`${table.pickupEnd} > ${table.pickupStart}`),
+  ],
+);
+
+export const rahmanTables = pgTable(
+  "rahman_tables",
+  {
+    listingId: uuid("listing_id")
+      .primaryKey()
+      .references(() => listingRegistry.id, { onDelete: "cascade" }),
+    tableName: text("table_name").notNull(),
+    description: text("description").notNull(),
+    placeName: text("place_name").notNull(),
+    latitude: doublePrecision("latitude").notNull(),
+    longitude: doublePrecision("longitude").notNull(),
+    expectedWalkInCount: integer("expected_walk_in_count").notNull(),
+    servingStart: time("serving_start").notNull(),
+    servingEnd: time("serving_end").notNull(),
+    serviceStatus: text("service_status").notNull().default("serving"),
+  },
+  (table) => [
+    check("rahman_tables_walk_in_count_check", sql`${table.expectedWalkInCount} between 1 and 10000`),
+    check("rahman_tables_latitude_check", sql`${table.latitude} between -90 and 90`),
+    check("rahman_tables_longitude_check", sql`${table.longitude} between -180 and 180`),
+    check("rahman_tables_schedule_check", sql`${table.servingEnd} > ${table.servingStart}`),
+    check("rahman_tables_service_status_check", sql`${table.serviceStatus} in ('serving', 'full')`),
   ],
 );
 

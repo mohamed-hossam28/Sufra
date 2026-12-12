@@ -1,6 +1,7 @@
 import type { Pool, PoolClient } from "pg";
 
-export type ListingKind = "seat" | "meal";
+export type ListingKind = "seat" | "meal" | "rahman";
+export type RahmanServiceStatus = "serving" | "full";
 
 export class ListingError extends Error {
   constructor(
@@ -36,6 +37,15 @@ export interface MealOfferInput extends ListingBaseInput {
   foodDetails: string;
   dietaryDetails: string;
   allergens: string;
+}
+
+export interface RahmanTableInput extends ListingBaseInput {
+  tableName: string;
+  description: string;
+  placeName: string;
+  latitude: number;
+  longitude: number;
+  expectedWalkInCount: number;
 }
 
 type Db = Pick<Pool, "connect">;
@@ -202,13 +212,61 @@ export async function createMealOffer(
   });
 }
 
+export async function createRahmanTable(
+  pool: Db,
+  ownerAccountId: string,
+  input: RahmanTableInput,
+): Promise<{ id: string }> {
+  return inTransaction(pool, async (client) => {
+    await assertEligibleOwner(client, ownerAccountId);
+    await readStartAndEnd(client, input);
+    const listing = await client.query<{ id: string }>(
+      `insert into listing_registry
+         (owner_account_id, type, area_place_id, area_name, city, country_code,
+          event_date, time_zone)
+       values ($1, 'rahman', $2, $3, $4, $5, $6, $7)
+       returning id`,
+      [
+        ownerAccountId,
+        input.areaPlaceId,
+        input.areaName,
+        input.city,
+        input.countryCode.toUpperCase(),
+        input.eventDate,
+        input.timeZone,
+      ],
+    );
+    const id = listing.rows[0]?.id;
+    if (!id) throw new Error("Rahman table insert returned no ID.");
+    await client.query(
+      `insert into rahman_tables
+         (listing_id, table_name, description, place_name, latitude, longitude,
+          expected_walk_in_count, serving_start, serving_end)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [
+        id,
+        input.tableName,
+        input.description,
+        input.placeName,
+        input.latitude,
+        input.longitude,
+        input.expectedWalkInCount,
+        input.startTime,
+        input.endTime,
+      ],
+    );
+    return { id };
+  });
+}
+
 const listingProjection = `
   select l.id, l.type, l.status, l.area_place_id, l.area_name, l.city,
          l.country_code, l.event_date, l.time_zone,
-         ((l.event_date + coalesce(s.start_time, m.pickup_start)) at time zone l.time_zone) as start_at,
-         ((l.event_date + coalesce(s.end_time, m.pickup_end)) at time zone l.time_zone) as end_at,
-         coalesce(s.capacity, m.capacity) as published_capacity,
-         greatest(0, coalesce(s.capacity, m.capacity) - coalesce((
+         ((l.event_date + coalesce(s.start_time, m.pickup_start, r.serving_start)) at time zone l.time_zone) as start_at,
+         ((l.event_date + coalesce(s.end_time, m.pickup_end, r.serving_end)) at time zone l.time_zone) as end_at,
+         coalesce(s.capacity, m.capacity, r.expected_walk_in_count) as published_capacity,
+         case when l.type = 'rahman' then r.expected_walk_in_count
+              else greatest(0, coalesce(s.capacity, m.capacity) - coalesce((
            select sum(b.held_quantity)::int
            from bookings b
            where b.listing_id = l.id
@@ -217,16 +275,25 @@ const listingProjection = `
                  and b.expires_at > now() and b.cutoff_at > now())
                or b.status = 'confirmed'
              )
-         ), 0)) as available_quantity,
+         ), 0)) end as available_quantity,
          owner.public_code as host_public_code,
          null::numeric as host_score,
          0::integer as host_review_count,
          s.audience, s.host_gender, s.household_details, s.description,
-         m.food_details, m.dietary_details, m.allergens
+         m.food_details, m.dietary_details, m.allergens,
+         r.table_name, r.description as table_description, r.place_name as public_place_name,
+         r.latitude, r.longitude, r.expected_walk_in_count,
+         case when l.type <> 'rahman' then null
+              when l.status = 'cancelled' then 'cancelled'
+              when ((l.event_date + r.serving_end) at time zone l.time_zone) <= now() then 'ended'
+              when ((l.event_date + r.serving_start) at time zone l.time_zone) > now() then 'upcoming'
+              else r.service_status
+         end as service_status
   from listing_registry l
   join accounts owner on owner.id = l.owner_account_id
   left join seat_offers s on s.listing_id = l.id
   left join meal_offers m on m.listing_id = l.id
+  left join rahman_tables r on r.listing_id = l.id
 `;
 
 export async function browseListings(pool: Pick<Pool, "query">) {
@@ -234,10 +301,28 @@ export async function browseListings(pool: Pick<Pool, "query">) {
     `${listingProjection}
      where l.status = 'published'
        and owner.account_status = 'active'
-       and ((l.event_date + coalesce(s.start_time, m.pickup_start)) at time zone l.time_zone) > now()
+       and (
+         (l.type in ('seat', 'meal')
+           and ((l.event_date + coalesce(s.start_time, m.pickup_start)) at time zone l.time_zone) > now())
+         or
+         (l.type = 'rahman'
+           and ((l.event_date + r.serving_end) at time zone l.time_zone) > now())
+       )
      order by l.event_date, start_at, l.created_at desc`,
   );
   return result.rows;
+}
+
+export async function getPublicRahmanTable(pool: Pick<Pool, "query">, listingId: string) {
+  const result = await pool.query(
+    `${listingProjection}
+     where l.id = $1
+       and l.type = 'rahman'
+       and l.status in ('published', 'cancelled')
+       and owner.account_status = 'active'`,
+    [listingId],
+  );
+  return result.rows[0] ?? null;
 }
 
 export async function getOwnerListings(pool: Pick<Pool, "query">, ownerAccountId: string) {
@@ -255,6 +340,8 @@ export interface ListingEditInput {
   audience?: SeatOfferInput["audience"];
   householdDetails?: string;
   description?: string;
+  tableName?: string;
+  tableDescription?: string;
   foodDetails?: string;
   dietaryDetails?: string;
   allergens?: string;
@@ -292,7 +379,8 @@ export async function updateListing(
     if (
       input.capacity !== undefined &&
       ((listing.type === "seat" && input.capacity > 30) ||
-        (listing.type === "meal" && input.capacity > 100))
+        (listing.type === "meal" && input.capacity > 100) ||
+        (listing.type === "rahman" && input.capacity > 10000))
     ) {
       throw new ListingError("The submitted capacity exceeds the offer limit.", 400, "invalid_capacity");
     }
@@ -331,7 +419,7 @@ export async function updateListing(
           input.description ?? null,
         ],
       );
-    } else {
+    } else if (listing.type === "meal") {
       await client.query(
         `update meal_offers
          set capacity = coalesce($2, capacity),
@@ -347,7 +435,69 @@ export async function updateListing(
           input.allergens ?? null,
         ],
       );
+    } else {
+      await client.query(
+        `update rahman_tables
+         set expected_walk_in_count = coalesce($2, expected_walk_in_count),
+             table_name = coalesce($3, table_name),
+             description = coalesce($4, description)
+         where listing_id = $1`,
+        [
+          listingId,
+          input.capacity ?? null,
+          input.tableName ?? null,
+          input.tableDescription ?? null,
+        ],
+      );
     }
+    await client.query(
+      "update listing_registry set updated_at = now() where id = $1",
+      [listingId],
+    );
+  });
+}
+
+export async function updateRahmanServiceStatus(
+  pool: Db,
+  ownerAccountId: string,
+  listingId: string,
+  serviceStatus: RahmanServiceStatus,
+): Promise<void> {
+  await inTransaction(pool, async (client) => {
+    await assertEligibleOwner(client, ownerAccountId);
+    const result = await client.query<{
+      type: string;
+      listing_status: string;
+      start_at: Date;
+      end_at: Date;
+    }>(
+      `select l.type, l.status as listing_status,
+              ((l.event_date + r.serving_start) at time zone l.time_zone) as start_at,
+              ((l.event_date + r.serving_end) at time zone l.time_zone) as end_at
+       from listing_registry l
+       join rahman_tables r on r.listing_id = l.id
+       where l.id = $1 and l.owner_account_id = $2
+       for update of l, r`,
+      [listingId, ownerAccountId],
+    );
+    const listing = result.rows[0];
+    if (!listing || listing.type !== "rahman") {
+      throw new ListingError("Rahman table not found.", 404, "listing_not_found");
+    }
+    if (listing.listing_status !== "published") {
+      throw new ListingError("Only published tables can change service status.", 409, "listing_not_editable");
+    }
+    const now = new Date();
+    if (now < listing.start_at) {
+      throw new ListingError("Service status can be changed once serving begins.", 409, "service_not_started");
+    }
+    if (now >= listing.end_at) {
+      throw new ListingError("This table's serving window has ended.", 409, "service_ended");
+    }
+    await client.query(
+      "update rahman_tables set service_status = $2 where listing_id = $1",
+      [listingId, serviceStatus],
+    );
     await client.query(
       "update listing_registry set updated_at = now() where id = $1",
       [listingId],

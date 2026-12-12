@@ -4,6 +4,7 @@ import type {
   MarketplaceBooking,
   MarketplaceListing,
   MealOfferInput,
+  RahmanTableInput,
   SeatOfferInput,
   ParticipationEligibility,
   ProfileInput,
@@ -101,6 +102,10 @@ export function getListings(): Promise<{ listings: MarketplaceListing[] }> {
   return request("/api/listings");
 }
 
+export function getPublicRahmanTable(listingId: string): Promise<{ listing: MarketplaceListing }> {
+  return request(`/api/listings/${encodeURIComponent(listingId)}`);
+}
+
 export function getMyListings(): Promise<{ listings: MarketplaceListing[] }> {
   return request("/api/listings/mine");
 }
@@ -134,6 +139,24 @@ export function publishMealOffer(input: MealOfferInput): Promise<{ id: string }>
   return request("/api/listings/meals", {
     method: "POST",
     body: JSON.stringify(input),
+  });
+}
+
+export function publishRahmanTable(input: RahmanTableInput): Promise<{ id: string }> {
+  const { servingStart, servingEnd, ...offer } = input;
+  return request("/api/listings/rahman", {
+    method: "POST",
+    body: JSON.stringify({ ...offer, startTime: servingStart, endTime: servingEnd }),
+  });
+}
+
+export function updateRahmanServiceStatus(
+  listingId: string,
+  serviceStatus: "serving" | "full",
+): Promise<{ updated: true }> {
+  return request(`/api/listings/${encodeURIComponent(listingId)}/service-status`, {
+    method: "PATCH",
+    body: JSON.stringify({ serviceStatus }),
   });
 }
 

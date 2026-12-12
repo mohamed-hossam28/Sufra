@@ -1,5 +1,8 @@
-import { useMemo, useState } from "react";
+/// <reference types="google.maps" />
+
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { Link } from "wouter";
 import type {
   BookingStatus,
   MarketplaceBooking,
@@ -8,17 +11,153 @@ import type {
   OfferKind,
   OfferAudience,
   SeatOfferInput,
+  RahmanTableInput,
 } from "../lib/account";
 import {
   ApiError,
   cancelListing,
   editListing,
   publishMealOffer,
+  publishRahmanTable,
   publishSeatOffer,
   requestBooking,
   resolveApproximateLocation,
   updateBooking,
 } from "../lib/api";
+import { loadGoogleMaps } from "./googleMaps";
+
+function RahmanPlacePicker({
+  language,
+  onPlace,
+  onPin,
+}: {
+  language: Language;
+  onPlace: (place: { name: string; placeId: string; area: string; city: string; countryCode: string; latitude: number; longitude: number }) => void;
+  onPin: (latitude: number, longitude: number) => void;
+}) {
+  const [mapError, setMapError] = useState("");
+  const [retryCount, setRetryCount] = useState(0);
+  const [placeLabel, setPlaceLabel] = useState("");
+  const [manualPlaceName, setManualPlaceName] = useState("");
+  const [manualArea, setManualArea] = useState("");
+  const [manualCity, setManualCity] = useState("");
+  const [manualCountryCode, setManualCountryCode] = useState("");
+  const [manualLatitude, setManualLatitude] = useState("");
+  const [manualLongitude, setManualLongitude] = useState("");
+  const [manualError, setManualError] = useState("");
+  const mapRef = useRef<HTMLDivElement | null>(null);
+  const searchRef = useRef<HTMLDivElement | null>(null);
+  const markerRef = useRef<google.maps.Marker | null>(null);
+  const onPlaceRef = useRef(onPlace);
+  const onPinRef = useRef(onPin);
+  onPlaceRef.current = onPlace;
+  onPinRef.current = onPin;
+
+  function submitManualPin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = manualPlaceName.trim();
+    const area = manualArea.trim();
+    const city = manualCity.trim();
+    const countryCode = manualCountryCode.trim().toUpperCase();
+    const latitude = Number(manualLatitude);
+    const longitude = Number(manualLongitude);
+    if (
+      !name || !area || !city || !manualLatitude.trim() || !manualLongitude.trim() || !/^[A-Z]{2}$/.test(countryCode) ||
+      !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+      !Number.isFinite(longitude) || longitude < -180 || longitude > 180
+    ) {
+      setManualError(language === "ar"
+        ? "أدخل المكان والمنطقة والمدينة ورمز الدولة وإحداثيات صحيحة."
+        : "Enter the place, area, city, country code, and valid coordinates.");
+      return;
+    }
+    const placeId = `manual:${countryCode}:${city.toLowerCase()}:${area.toLowerCase()}`;
+    setPlaceLabel(`${name}, ${area}, ${city}, ${countryCode}`);
+    setManualError("");
+    onPlaceRef.current({ name, placeId, area, city, countryCode, latitude, longitude });
+    onPinRef.current(latitude, longitude);
+  }
+
+  useEffect(() => {
+    let alive = true;
+    let map: google.maps.Map | undefined;
+    loadGoogleMaps().then(async () => {
+      if (!alive || !mapRef.current || !searchRef.current || !window.google.maps.importLibrary) return;
+      const places = await google.maps.importLibrary("places") as google.maps.PlacesLibrary;
+      if (!alive) return;
+      const autocomplete = new places.PlaceAutocompleteElement();
+      autocomplete.setAttribute("aria-label", language === "ar" ? "ابحث عن المكان العام" : "Search public place");
+      searchRef.current.replaceChildren(autocomplete);
+      map = new google.maps.Map(mapRef.current, {
+        center: { lat: 30.0444, lng: 31.2357 }, zoom: 11, mapTypeControl: false,
+        streetViewControl: false, fullscreenControl: true,
+      });
+      map.addListener("click", (event: google.maps.MapMouseEvent) => {
+        if (!event.latLng) return;
+        const lat = event.latLng.lat();
+        const lng = event.latLng.lng();
+        markerRef.current?.setMap(null);
+        markerRef.current = new google.maps.Marker({ map, position: event.latLng, draggable: true });
+        markerRef.current.addListener("dragend", (drag: google.maps.MapMouseEvent) => {
+          if (drag.latLng) onPin(drag.latLng.lat(), drag.latLng.lng());
+        });
+        onPinRef.current(lat, lng);
+      });
+      autocomplete.addEventListener("gmp-select", async (rawEvent: Event) => {
+        try {
+          const placePrediction = (rawEvent as Event & { placePrediction?: google.maps.places.PlacePrediction }).placePrediction;
+          if (!placePrediction) return;
+          const place = placePrediction.toPlace();
+          await place.fetchFields({ fields: ["displayName", "formattedAddress", "location", "id", "addressComponents"] });
+          const location = place.location;
+          if (!location) return;
+          const parts = place.addressComponents || [];
+          const getPart = (type: string) => parts.find((part) => part.types.includes(type))?.longText || "";
+          const country = parts.find((part) => part.types.includes("country"))?.shortText || "";
+          const city = getPart("locality") || getPart("postal_town") || getPart("administrative_area_level_2");
+          const area = getPart("sublocality") || getPart("neighborhood") || city;
+          const lat = location.lat();
+          const lng = location.lng();
+          const label = place.displayName || place.formattedAddress || "";
+          setPlaceLabel(label);
+          map?.setCenter(location); map?.setZoom(16);
+          markerRef.current?.setMap(null);
+          markerRef.current = new google.maps.Marker({ map, position: location, draggable: true, title: label });
+          markerRef.current.addListener("dragend", (drag: google.maps.MapMouseEvent) => {
+            if (drag.latLng) onPinRef.current(drag.latLng.lat(), drag.latLng.lng());
+          });
+          onPlaceRef.current({ name: label, placeId: place.id || "", area, city, countryCode: country, latitude: lat, longitude: lng });
+        } catch {
+          setMapError(language === "ar" ? "تعذر تحديد هذا المكان. حاول اختيار نتيجة أخرى." : "That place could not be selected. Choose another result.");
+        }
+      });
+    }).catch(() => setMapError(language === "ar" ? "تعذر تحميل خرائط Google. تحقق من إعداد المفتاح." : "Google Maps could not load. Check the API key configuration."));
+    return () => { alive = false; markerRef.current?.setMap(null); };
+  }, [language, retryCount]);
+
+  return <div className="rahman-place-picker">
+    <div ref={searchRef} className="rahman-place-search" />
+    {placeLabel && <p className="juice-location-status" role="status">{placeLabel}</p>}
+    <div ref={mapRef} className="rahman-publish-map" role="application" aria-label={language === "ar" ? "خريطة تحديد موقع المائدة العام" : "Map to choose the public table location"} />
+    <p className="juice-field-hint">{language === "ar" ? "اختر مكاناً عاماً من النتائج ثم ثبّت الدبوس الدقيق على الخريطة." : "Choose a public place from the results, then position the exact pin on the map."}</p>
+    {mapError && <>
+      <div className="form-error" role="alert">{mapError}<button type="button" className="retry-button" onClick={() => { setMapError(""); setRetryCount((count) => count + 1); }}>{language === "ar" ? "إعادة المحاولة" : "Retry map"}</button></div>
+      <p className="juice-field-hint">{language === "ar"
+        ? "الإحداثيات التي تدخلها ستظهر كدبوس عام يمكن للجميع رؤيته."
+        : "Coordinates entered here become a public pin visible to everyone."}</p>
+      <form className="offer-area-manual rahman-manual-pin" onSubmit={submitManualPin}>
+        <label><span>{language === "ar" ? "اسم المكان العام" : "Public place name"}</span><input required value={manualPlaceName} onChange={(event) => setManualPlaceName(event.target.value)} /></label>
+        <label><span>{language === "ar" ? "المنطقة" : "Area"}</span><input required value={manualArea} onChange={(event) => setManualArea(event.target.value)} /></label>
+        <label><span>{language === "ar" ? "المدينة" : "City"}</span><input required value={manualCity} onChange={(event) => setManualCity(event.target.value)} /></label>
+        <label><span>{language === "ar" ? "رمز الدولة" : "Country code"}</span><input required maxLength={2} placeholder="EG" value={manualCountryCode} onChange={(event) => setManualCountryCode(event.target.value)} /></label>
+        <label><span>{language === "ar" ? "خط العرض" : "Latitude"}</span><input required type="number" step="any" min={-90} max={90} value={manualLatitude} onChange={(event) => setManualLatitude(event.target.value)} /></label>
+        <label><span>{language === "ar" ? "خط الطول" : "Longitude"}</span><input required type="number" step="any" min={-180} max={180} value={manualLongitude} onChange={(event) => setManualLongitude(event.target.value)} /></label>
+        <button type="submit" className="juice-btn-primary">{language === "ar" ? "استخدام هذا الدبوس" : "Use this pin"}</button>
+        {manualError && <p className="form-error" role="alert">{manualError}</p>}
+      </form>
+    </>}
+  </div>;
+}
 
 export type Language = "en" | "ar";
 
@@ -29,6 +168,11 @@ const copy = {
   en: {
     seat: "Iftar seats",
     meal: "Extra meals",
+    rahman: "Rahman table",
+    rahmanUpcoming: "Upcoming",
+    rahmanServing: "Serving now",
+    rahmanFull: "At capacity",
+    expectedWalkIns: "expected walk-ins",
     approxArea: "Approx. area",
     pickup: "Pickup",
     host: "Host",
@@ -109,7 +253,7 @@ const copy = {
       cancelled: "Cancelled",
     } as Record<BookingStatus, string>,
     publishTitle: "Publish an offer",
-    publishSubtitle: "Share iftar seats at your table or extra meal portions for neighborhood pickup.",
+    publishSubtitle: "Publish iftar seats, extra meal portions, or an open Rahman table for walk-in guests.",
     locationSectionTitle: "Neighborhood & approximate location",
     locationPrivacyHint: "Share your approximate neighborhood to auto-fill, or enter it manually. Exact addresses are never shared.",
     locationModeShare: "Share approximate location",
@@ -140,7 +284,7 @@ const copy = {
     audienceHint: "Choose who is welcome at your iftar table.",
     publishBtn: "Publish offer",
     publishingBtn: "Publishing…",
-    publishedToast: "Offer published and live for verified members.",
+    publishedToast: "Your offer is published and visible on Sufra.",
     guestPreview: "Guest preview",
     myOffersTitle: "My published offers",
     noMyOffers: "You have not published any offers yet.",
@@ -161,6 +305,11 @@ const copy = {
   ar: {
     seat: "مقاعد إفطار",
     meal: "وجبات إضافية",
+    rahman: "مائدة رحمن",
+    rahmanUpcoming: "قادمة",
+    rahmanServing: "التقديم جارٍ",
+    rahmanFull: "اكتمل العدد",
+    expectedWalkIns: "زائر متوقع",
     approxArea: "منطقة تقريبية",
     pickup: "استلام",
     host: "المضيف",
@@ -241,7 +390,7 @@ const copy = {
       cancelled: "ملغى",
     } as Record<BookingStatus, string>,
     publishTitle: "انشر عرضاً",
-    publishSubtitle: "شارك مقاعد إفطار على مائدتك أو وجبات إضافية للاستلام في منطقتك.",
+    publishSubtitle: "انشر مقاعد للإفطار أو وجبات إضافية أو مائدة رحمن مفتوحة للزوار دون حجز.",
     locationSectionTitle: "الحي والموقع التقريبي",
     locationPrivacyHint: "شارك موقعك التقريبي لملء الحقول تلقائياً، أو أدخل الحي يدوياً. لا يتم مشاركة العنوان الدقيق أبداً.",
     locationModeShare: "مشاركة الموقع التقريبي",
@@ -272,7 +421,7 @@ const copy = {
     audienceHint: "اختر من ترحب بهم على مائدة الإفطار.",
     publishBtn: "نشر العرض",
     publishingBtn: "جارٍ النشر…",
-    publishedToast: "تم نشر العرض وأصبح متاحاً للأعضاء الموثقين.",
+    publishedToast: "تم نشر عرضك وأصبح ظاهراً على سُفرة.",
     guestPreview: "معاينة الضيف",
     myOffersTitle: "عروضي المنشورة",
     noMyOffers: "لم تنشر أي عروض بعد.",
@@ -315,6 +464,30 @@ export function formatEventWindow(
     return `${datePart} · ${timeFmt.format(start)} (${timeZone})`;
   } catch {
     return startIso;
+  }
+}
+
+function formatRahmanServingWindow(
+  startIso: string,
+  endIso: string,
+  timeZone: string,
+  language: Language,
+): string {
+  const locale = language === "ar" ? "ar-EG" : "en-US";
+  try {
+    const date = new Intl.DateTimeFormat(locale, {
+      timeZone,
+      month: "short",
+      day: "numeric",
+    }).format(new Date(startIso));
+    const time = new Intl.DateTimeFormat(locale, {
+      timeZone,
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    return `${date} · ${time.format(new Date(startIso))}–${time.format(new Date(endIso))} (${timeZone})`;
+  } catch {
+    return `${startIso}–${endIso}`;
   }
 }
 
@@ -392,31 +565,33 @@ export function OfferCard({
   isOwn,
   onRequest,
   onManageOwn,
+  distanceLabel,
 }: {
   listing: MarketplaceListing;
   language: Language;
   isOwn: boolean;
   onRequest: (listing: MarketplaceListing) => void;
   onManageOwn: () => void;
+  distanceLabel?: string;
 }) {
   const t = copy[language];
   const isSeat = listing.type === "seat";
+  const isRahman = listing.type === "rahman";
   const seatTitle = listing.description ?? t.seat;
   const mealTitle = listing.food_details ?? t.meal;
-  const title = isSeat
-    ? seatTitle.slice(0, 64) + (seatTitle.length > 64 ? "…" : "")
-    : mealTitle.slice(0, 64) + (mealTitle.length > 64 ? "…" : "");
+  const title = isRahman ? listing.table_name || listing.public_place_name || t.rahman
+    : (isSeat ? seatTitle : mealTitle).slice(0, 64) + ((isSeat ? seatTitle : mealTitle).length > 64 ? "…" : "");
 
   return (
     <article className="juice-offer-card" data-testid={`offer-card-${listing.id}`}>
       <div className="juice-offer-media">
         <img
-          src={isSeat ? SEAT_IMAGE : MEAL_IMAGE}
-          alt={isSeat ? t.seat : t.meal}
+          src={isSeat ? SEAT_IMAGE : isRahman ? SEAT_IMAGE : MEAL_IMAGE}
+          alt={isSeat ? t.seat : isRahman ? t.rahman : t.meal}
           loading="lazy"
         />
-        <span className={`juice-type-badge ${isSeat ? "juice-type-seats" : "juice-type-meals"}`}>
-          <span>{isSeat ? t.seat : t.meal}</span>
+        <span className={`juice-type-badge ${isSeat ? "juice-type-seats" : isRahman ? "juice-type-rahman" : "juice-type-meals"}`}>
+          <span>{isSeat ? t.seat : isRahman ? t.rahman : t.meal}</span>
         </span>
         <span className="juice-host-badge code-ltr">{listing.host_public_code}</span>
       </div>
@@ -429,17 +604,32 @@ export function OfferCard({
               <circle cx="12" cy="10" r="3" />
             </svg>
             <span>
-              {listing.area_name}, {listing.city} · {isSeat ? t.approxArea : t.pickup}
+              {isRahman ? `${listing.public_place_name}, ${listing.area_name}, ${listing.city} · ${language === "ar" ? "موقع دقيق" : "Exact pin"}` : `${listing.area_name}, ${listing.city} · ${isSeat ? t.approxArea : t.pickup}`}
             </span>
           </div>
+          {distanceLabel && !isRahman && <div className="juice-meta-line">{distanceLabel}</div>}
           <div className="juice-meta-line">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="10" />
               <polyline points="12 6 12 12 16 14" />
             </svg>
-            <span>{formatEventWindow(listing.type, listing.start_at, listing.time_zone, language)}</span>
+            <span>
+              {isRahman
+                ? formatRahmanServingWindow(listing.start_at, listing.end_at, listing.time_zone, language)
+                : formatEventWindow(listing.type, listing.start_at, listing.time_zone, language)}
+            </span>
           </div>
-          {isSeat ? (
+          {isRahman ? <div className="juice-meta-line">
+            <strong>
+              {listing.service_status === "serving"
+                ? t.rahmanServing
+                : listing.service_status === "full"
+                  ? t.rahmanFull
+                  : t.rahmanUpcoming}
+            </strong>
+            {" · "}{listing.expected_walk_in_count ?? 0} {t.expectedWalkIns}
+            {" · "}{language === "ar" ? "دخول دون حجز" : "walk-in"}
+          </div> : isSeat ? (
             <div className="juice-meta-line">
               <span>
                 {listing.audience ? t[listing.audience] : ""}
@@ -461,15 +651,17 @@ export function OfferCard({
             </div>
           )}
         </div>
-        <div className="juice-capacity-row">
+        {!isRahman && <div className="juice-capacity-row">
           <span className="juice-capacity-avail">
             {isSeat
               ? t.seatsLeft(listing.available_quantity, listing.published_capacity)
               : t.portionsLeft(listing.available_quantity, listing.published_capacity)}
           </span>
           <span className="juice-capacity-pub">{t.publishedCount(listing.published_capacity)}</span>
-        </div>
-        {isOwn ? (
+        </div>}
+        {isRahman ? (
+          <Link href={`/offers/${encodeURIComponent(listing.id)}`} className="juice-btn-primary">{language === "ar" ? "عرض تفاصيل المائدة" : "View table details"}</Link>
+        ) : isOwn ? (
           <button type="button" className="juice-btn-secondary" style={{ width: "100%" }} onClick={onManageOwn}>
             {t.manageOwnOffer}
           </button>
@@ -1045,7 +1237,7 @@ export function PublishOfferView({
     [],
   );
 
-  const [kind, setKind] = useState<"seat" | "meal">("seat");
+  const [kind, setKind] = useState<"seat" | "meal" | "rahman">("seat");
   const [locationMode, setLocationMode] = useState<"location" | "manual">("location");
   const [areaName, setAreaName] = useState("Moqattam");
   const [areaPlaceId, setAreaPlaceId] = useState("manual:eg-cairo-moqattam");
@@ -1064,6 +1256,15 @@ export function PublishOfferView({
   const [foodDetails, setFoodDetails] = useState("");
   const [dietaryDetails, setDietaryDetails] = useState("");
   const [allergens, setAllergens] = useState("");
+  const [tableName, setTableName] = useState("");
+  const [tableDescription, setTableDescription] = useState("");
+  const [publicPlaceName, setPublicPlaceName] = useState("");
+  const [placeSelected, setPlaceSelected] = useState(false);
+  const [exactLatitude, setExactLatitude] = useState<number | null>(null);
+  const [exactLongitude, setExactLongitude] = useState<number | null>(null);
+  const [expectedWalkInCount, setExpectedWalkInCount] = useState(40);
+  const [servingStart, setServingStart] = useState("17:30");
+  const [servingEnd, setServingEnd] = useState("20:00");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -1161,15 +1362,36 @@ export function PublishOfferView({
         };
         await publishSeatOffer(input);
       } else {
-        const input: MealOfferInput = {
-          ...base,
-          capacity,
-          pickupTime,
-          foodDetails: foodDetails.trim(),
-          dietaryDetails: dietaryDetails.trim(),
-          allergens: allergens.trim(),
-        };
-        await publishMealOffer(input);
+        if (kind === "rahman") {
+          if (servingEnd <= servingStart) {
+            throw new Error(language === "ar" ? "يجب أن يكون انتهاء التقديم بعد بدايته." : "Serving must end after it starts.");
+          }
+          if (!placeSelected || !publicPlaceName.trim() || exactLatitude === null || exactLongitude === null) {
+            throw new Error(language === "ar" ? "اختر مكاناً عاماً وحدد الدبوس على الخريطة." : "Choose a public place and set its exact map pin.");
+          }
+          const input: RahmanTableInput = {
+            ...base,
+            tableName: tableName.trim(),
+            description: tableDescription.trim(),
+            placeName: publicPlaceName.trim(),
+            latitude: exactLatitude,
+            longitude: exactLongitude,
+            expectedWalkInCount,
+            servingStart,
+            servingEnd,
+          };
+          await publishRahmanTable(input);
+        } else {
+          const input: MealOfferInput = {
+            ...base,
+            capacity,
+            pickupTime,
+            foodDetails: foodDetails.trim(),
+            dietaryDetails: dietaryDetails.trim(),
+            allergens: allergens.trim(),
+          };
+          await publishMealOffer(input);
+        }
       }
       setHouseholdDetails("");
       setDescription("");
@@ -1184,7 +1406,7 @@ export function PublishOfferView({
           ? caught.code === "sunset_unavailable"
             ? t.sunsetUnavailable
             : caught.message
-          : t.actionError,
+          : caught instanceof Error ? caught.message : t.actionError,
       );
     } finally {
       setSubmitting(false);
@@ -1234,11 +1456,13 @@ export function PublishOfferView({
   const previewTitle =
     kind === "seat"
       ? description.trim() || `${t.seat} · ${areaName || "Moqattam"}`
-      : foodDetails.trim() || `${t.meal} · ${areaName || "Moqattam"}`;
+      : kind === "rahman" ? tableName.trim() || publicPlaceName || (language === "ar" ? "مائدة رحمن" : "Rahman table")
+        : foodDetails.trim() || `${t.meal} · ${areaName || "Moqattam"}`;
   const previewSchedule =
     kind === "seat"
       ? formatEventDate(eventDate, language)
-      : `${formatEventDate(eventDate, language)} · ${formatPickupTime(pickupTime, timeZone, language)}`;
+      : kind === "rahman" ? `${formatEventDate(eventDate, language)} · ${servingStart}–${servingEnd} (${timeZone})`
+        : `${formatEventDate(eventDate, language)} · ${formatPickupTime(pickupTime, timeZone, language)}`;
   const audienceOptions: Array<{ value: OfferAudience; label: string; hint: string }> = [
     { value: "everyone", label: t.everyone, hint: t.everyoneAudienceHint },
     { value: "families", label: t.families, hint: t.familiesAudienceHint },
@@ -1276,6 +1500,14 @@ export function PublishOfferView({
               <span className="juice-chip-dot" style={{ background: "var(--plum)" }} />
               <span>{t.meal}</span>
             </button>
+            <button
+              type="button"
+              className={`juice-chip${kind === "rahman" ? " active" : ""}`}
+              onClick={() => { setKind("rahman"); setLocationMode("manual"); }}
+            >
+              <span className="juice-chip-dot" style={{ background: "var(--forest)" }} />
+              <span>{language === "ar" ? "مائدة رحمن عامة" : "Public Rahman table"}</span>
+            </button>
           </div>
 
           {error && (
@@ -1287,10 +1519,10 @@ export function PublishOfferView({
           <div className="juice-location-box">
             <div className="juice-location-header">
               <div>
-                <div className="juice-location-title">{t.locationSectionTitle}</div>
-                <p className="juice-location-hint">{t.locationPrivacyHint}</p>
+                <div className="juice-location-title">{kind === "rahman" ? (language === "ar" ? "المكان العام الدقيق" : "Exact public place") : t.locationSectionTitle}</div>
+                <p className="juice-location-hint">{kind === "rahman" ? (language === "ar" ? "ستظهر هذه النقطة الدقيقة للجميع. استخدم مكاناً عاماً مثل مسجد أو مركز مجتمعي." : "This exact pin is public. Select a public place such as a mosque or community center.") : t.locationPrivacyHint}</p>
               </div>
-              <div className="juice-location-mode-toggle" role="group" aria-label={t.locationSectionTitle}>
+              {kind !== "rahman" && <div className="juice-location-mode-toggle" role="group" aria-label={t.locationSectionTitle}>
                 <button
                   type="button"
                   className={`juice-location-mode-btn${locationMode === "location" ? " active" : ""}`}
@@ -1305,10 +1537,23 @@ export function PublishOfferView({
                 >
                   {t.locationModeManual}
                 </button>
-              </div>
+              </div>}
             </div>
 
-            {locationMode === "location" && (
+            {kind === "rahman" ? <RahmanPlacePicker
+              language={language}
+              onPlace={(place) => {
+                setPlaceSelected(true);
+                setPublicPlaceName(place.name);
+                setAreaName(place.area || place.city);
+                setCity(place.city);
+                setCountryCode(place.countryCode.toUpperCase());
+                setAreaPlaceId(place.placeId);
+                setExactLatitude(place.latitude);
+                setExactLongitude(place.longitude);
+              }}
+              onPin={(latitude, longitude) => { setExactLatitude(latitude); setExactLongitude(longitude); }}
+            /> : locationMode === "location" && (
               <div className="juice-location-share-bar">
                 <button
                   type="button"
@@ -1335,12 +1580,12 @@ export function PublishOfferView({
               </div>
             )}
 
-            {locationStatus && (
+            {kind !== "rahman" && locationStatus && (
               <div className="juice-location-status" role="status">
                 {locationStatus}
               </div>
             )}
-            {locationError && (
+            {kind !== "rahman" && locationError && (
               <div className="form-error" role="alert" style={{ marginBottom: 12 }}>
                 {locationError}
               </div>
@@ -1394,6 +1639,10 @@ export function PublishOfferView({
                 />
               </div>
             </div>
+            {kind === "rahman" && <div className="juice-form-field rahman-public-place-field">
+              <label htmlFor="pub-place">{language === "ar" ? "اسم المكان العام" : "Public place name"}</label>
+              <input id="pub-place" required value={publicPlaceName} onChange={(event) => { setPublicPlaceName(event.target.value); setPlaceSelected(false); }} placeholder={language === "ar" ? "اختر مكاناً من بحث Google أعلاه" : "Choose a result from Google Places above"} />
+            </div>}
           </div>
 
           <section className="juice-schedule-box" aria-labelledby="pub-schedule-heading">
@@ -1422,7 +1671,12 @@ export function PublishOfferView({
                 />
               </div>
             </div>
-            {kind === "meal" ? (
+            {kind === "rahman" ? (
+              <div className="juice-inline-fields">
+                <div className="juice-form-field"><label htmlFor="pub-serving-start">{language === "ar" ? "بداية التقديم" : "Serving starts"}</label><input id="pub-serving-start" type="time" required value={servingStart} onChange={(event) => setServingStart(event.target.value)} /></div>
+                <div className="juice-form-field"><label htmlFor="pub-serving-end">{language === "ar" ? "نهاية التقديم" : "Serving ends"}</label><input id="pub-serving-end" type="time" required value={servingEnd} onChange={(event) => setServingEnd(event.target.value)} /></div>
+              </div>
+            ) : kind === "meal" ? (
               <div className="juice-form-field juice-pickup-time-field">
                 <label htmlFor="pub-pickup-time">{t.pickupTime}</label>
                 <input
@@ -1445,7 +1699,7 @@ export function PublishOfferView({
             )}
           </section>
 
-          <div className="juice-inline-fields juice-publish-capacity">
+          {kind !== "rahman" && <div className="juice-inline-fields juice-publish-capacity">
             <div className="juice-form-field">
               <label htmlFor="pub-qty">{t.capacity}</label>
               <input
@@ -1458,7 +1712,13 @@ export function PublishOfferView({
                 onChange={(event) => setCapacity(Math.max(1, Number(event.target.value) || 1))}
               />
             </div>
-          </div>
+          </div>}
+
+          {kind === "rahman" && <div className="rahman-publish-fields">
+            <div className="juice-form-field"><label htmlFor="rahman-table-name">{language === "ar" ? "اسم المائدة" : "Table name"}</label><input id="rahman-table-name" required maxLength={100} value={tableName} onChange={(event) => setTableName(event.target.value)} /></div>
+            <div className="juice-form-field"><label htmlFor="rahman-count">{language === "ar" ? "العدد المتوقع للزوار" : "Expected walk-in count"}</label><input id="rahman-count" type="number" min={1} max={10000} required value={expectedWalkInCount} onChange={(event) => setExpectedWalkInCount(Math.min(10000, Math.max(1, Number(event.target.value) || 1)))} /></div>
+            <div className="juice-form-field"><label htmlFor="rahman-description">{language === "ar" ? "وصف المائدة" : "Table description"}</label><textarea id="rahman-description" rows={4} maxLength={2000} required value={tableDescription} onChange={(event) => setTableDescription(event.target.value)} /></div>
+          </div>}
 
           {kind === "seat" && (
             <fieldset className="juice-audience-fieldset">
@@ -1537,7 +1797,7 @@ export function PublishOfferView({
                 />
               </div>
             </>
-          ) : (
+          ) : kind === "meal" ? (
             <>
               <div className="juice-form-field">
                 <label htmlFor="pub-food">{t.foodDetails}</label>
@@ -1571,7 +1831,7 @@ export function PublishOfferView({
                 />
               </div>
             </>
-          )}
+          ) : null}
 
           <button type="submit" className="juice-btn-primary" disabled={submitting}>
             {submitting ? t.publishingBtn : t.publishBtn}
@@ -1585,10 +1845,10 @@ export function PublishOfferView({
               <div className="juice-offer-body">
                 <div className="juice-req-top">
                   <span
-                    className={`juice-type-badge ${kind === "seat" ? "juice-type-seats" : "juice-type-meals"}`}
+                    className={`juice-type-badge ${kind === "seat" ? "juice-type-seats" : kind === "rahman" ? "juice-type-rahman" : "juice-type-meals"}`}
                     style={{ position: "static" }}
                   >
-                    {kind === "seat" ? t.seat : t.meal}
+                    {kind === "seat" ? t.seat : kind === "rahman" ? t.rahman : t.meal}
                   </span>
                   <span className="code-ltr" style={{ fontSize: 13, color: "var(--forest)" }}>
                     {hostPublicCode}
@@ -1597,18 +1857,18 @@ export function PublishOfferView({
                 <h3 className="juice-offer-title">{previewTitle}</h3>
                 <div className="juice-offer-meta">
                   <span>
-                    {areaName || "Moqattam"}, {city || "Cairo"} · {kind === "seat" ? t.approxArea : t.pickup}
+                    {kind === "rahman" ? `${publicPlaceName || (language === "ar" ? "مكان عام" : "Public place")} · ${language === "ar" ? "موقع دقيق" : "Exact pin"}` : `${areaName || "Moqattam"}, ${city || "Cairo"} · ${kind === "seat" ? t.approxArea : t.pickup}`}
                   </span>
                   <span>{previewSchedule}</span>
                 </div>
-                <div className="juice-capacity-row">
+                {kind !== "rahman" && <div className="juice-capacity-row">
                   <span className="juice-capacity-avail">
                     {kind === "seat"
                       ? t.seatsLeft(capacity, capacity)
                       : t.portionsLeft(capacity, capacity)}
                   </span>
                   <span className="juice-capacity-pub">{t.publishedCount(capacity)}</span>
-                </div>
+                </div>}
               </div>
             </div>
           </div>
@@ -1628,7 +1888,7 @@ export function PublishOfferView({
                   <div className="juice-req-card" key={listing.id} data-testid={`my-listing-${listing.id}`}>
                     <div className="juice-req-top">
                       <strong>
-                        {listing.type === "seat" ? t.seat : t.meal} · {listing.area_name}
+                        {listing.type === "seat" ? t.seat : listing.type === "rahman" ? t.rahman : t.meal} · {listing.area_name}
                       </strong>
                       <span
                         className={`juice-status-pill ${
@@ -1639,14 +1899,20 @@ export function PublishOfferView({
                       </span>
                     </div>
                     <div className="juice-req-meta">
-                      {formatEventWindow(listing.type, listing.start_at, listing.time_zone, language)}
+                      {listing.type === "rahman"
+                        ? formatRahmanServingWindow(listing.start_at, listing.end_at, listing.time_zone, language)
+                        : formatEventWindow(listing.type, listing.start_at, listing.time_zone, language)}
                     </div>
-                    <div className="juice-req-meta">
+                    {listing.type === "rahman" ? <div className="juice-req-meta">{listing.public_place_name} · {listing.expected_walk_in_count ?? 0} {language === "ar" ? "زائر متوقع" : "expected walk-ins"}</div> : <div className="juice-req-meta">
                       {t.availableShort}: {listing.available_quantity} · {t.publishedShort}:{" "}
                       {listing.published_capacity}
-                    </div>
+                    </div>}
 
-                    {listing.status === "published" && editingId === listing.id ? (
+                    {listing.type === "rahman" ? (
+                      <div className="juice-req-actions">
+                        <Link className="juice-btn-sm juice-btn-sm-outline" href={`/offers/${encodeURIComponent(listing.id)}`}>{language === "ar" ? "إدارة حالة التقديم" : "Manage serving status"}</Link>
+                      </div>
+                    ) : listing.status === "published" && editingId === listing.id ? (
                       <div className="juice-edit-box">
                         <div className="juice-form-field">
                           <label htmlFor={`edit-cap-${listing.id}`}>{t.capacity}</label>

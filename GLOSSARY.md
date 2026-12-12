@@ -20,7 +20,7 @@ A moderator who can review reports, dismiss reports, hide reported posts, stop a
 A moderator who can perform reviewer actions and manage reviewer access.
 
 **Original Rahman table**  
-The organizer’s listing for a public walk-in iftar, with its own public pin, serving window, and any volunteer roles.
+The organizer’s listing for a public walk-in iftar, with its own public pin and serving window. It is not a seat or meal booking offer.
 
 **Rahman table repost**  
 A shared link to an original Rahman table. It uses the original table’s schedule, status, location, and volunteer roles.
@@ -32,13 +32,13 @@ A named job at an original Rahman table with duties, a shift, and its own volunt
 The neighborhood or locality shown for an iftar seat or extra meal listing in place of its private address.
 
 **Published capacity**  
-The number of seats or meal portions the host offers on a listing, including quantities held or booked.
+The number of seats, meal portions, or expected walk-in guests an organizer plans for on a listing, including quantities held or booked where applicable.
 
 **Current availability**  
-The seats, meal portions, or volunteer slots still available to request.
+The seats or meal portions still available to request, or a Rahman table’s current serving state.
 
 **Listing status**  
-The lifecycle or service state of a listing, such as Published, Full, or Canceled.
+The lifecycle or service state of a listing, such as Upcoming, Serving, Full, Ended, or Canceled.
 
 **Booking status**  
 The state of one participant’s request or booking, such as Pending, Confirmed, or Canceled.
