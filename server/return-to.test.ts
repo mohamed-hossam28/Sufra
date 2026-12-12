@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chooseEmailSignInMethod } from "../src/lib/email-sign-in";
+import {
+  chooseEmailSignInMethod,
+  extractClerkErrorMessage,
+  needsSecondFactorVerification,
+  pickSecondFactorStrategy,
+} from "../src/lib/email-sign-in";
 import {
   clearReturnTo,
   getReturnTo,
@@ -36,6 +41,27 @@ test("uses passwords only for password-enabled sign-in methods", () => {
   assert.equal(chooseEmailSignInMethod(["password", "email_link"]), "password");
   assert.equal(chooseEmailSignInMethod(["email_link"]), "email_link");
   assert.equal(chooseEmailSignInMethod(["oauth_google"]), "unavailable");
+});
+
+test("treats both second-factor and device-trust statuses as requiring verification", () => {
+  assert.equal(needsSecondFactorVerification("needs_second_factor"), true);
+  assert.equal(needsSecondFactorVerification("needs_client_trust"), true);
+  assert.equal(needsSecondFactorVerification("complete"), false);
+  assert.equal(needsSecondFactorVerification("needs_new_password"), false);
+  assert.equal(pickSecondFactorStrategy(["email_code", "totp"]), "email_code");
+  assert.equal(pickSecondFactorStrategy(["passkey"]), null);
+});
+
+test("extracts detailed Clerk error messages before falling back", () => {
+  assert.equal(
+    extractClerkErrorMessage({ longMessage: "Password is incorrect.", message: "Invalid" }, "Fallback"),
+    "Password is incorrect.",
+  );
+  assert.equal(
+    extractClerkErrorMessage({ errors: [{ longMessage: "Too many attempts." }] }, "Fallback"),
+    "Too many attempts.",
+  );
+  assert.equal(extractClerkErrorMessage({}, "Fallback"), "Fallback");
 });
 
 test("accepts same-origin return paths and rejects external destinations", () => {

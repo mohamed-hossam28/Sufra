@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState, createContext, useContext } from "react";
+import { useCallback, useEffect, useRef, useState, createContext, useContext } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { ClerkProvider, HandleSSOCallback, SignUp, Show, useClerk, useUser } from "@clerk/react";
+import { ClerkProvider, HandleSSOCallback, SignUp, Show, useAuth, useClerk, useUser } from "@clerk/react";
 import { publishableKeyFromHost } from "@clerk/react/internal";
 import { enUS, arSA } from "@clerk/localizations";
 import { shadcn } from "@clerk/themes";
@@ -96,6 +96,8 @@ const copy = {
     authError: "We couldn’t sign you in. Please try again.", checkingEmailLink: "Checking your email link…",
     emailLinkExpired: "That sign-in link is expired or invalid. Request a new one.", retrySignIn: "Return to sign in",
     forgotPassword: "Forgot password?", sendResetCode: "Send reset code", resetCodeSent: "If an account exists for this email, we sent a password reset code.",
+    secondFactorCodeSent: "We sent a verification code to confirm this sign-in. Enter it below to continue.",
+    secondFactorCodePrompt: "Enter your verification code to finish signing in.",
     verificationCodeLabel: "Verification code", verifyCode: "Verify code", newPasswordLabel: "New password", newPasswordHelp: "Use at least 15 characters.", saveNewPassword: "Set new password",
     backToSignIn: "Back to sign in", additionalVerification: "This account requires an additional verification method. Try another sign-in method or contact support.",
     popupBlocked: "Your browser blocked the Google sign-in window. Open this page in a new tab and try again.",
@@ -154,6 +156,8 @@ const copy = {
     authError: "تعذر تسجيل الدخول. حاول مرة أخرى.", checkingEmailLink: "جارٍ التحقق من رابط البريد…",
     emailLinkExpired: "انتهت صلاحية رابط الدخول أو أنه غير صالح. اطلب رابطاً جديداً.", retrySignIn: "العودة لتسجيل الدخول",
     forgotPassword: "هل نسيت كلمة المرور؟", sendResetCode: "إرسال رمز إعادة التعيين", resetCodeSent: "إذا كان هناك حساب مرتبط بهذا البريد، فقد أرسلنا رمزاً لإعادة تعيين كلمة المرور.",
+    secondFactorCodeSent: "أرسلنا رمز تحقق لتأكيد تسجيل الدخول. أدخله أدناه للمتابعة.",
+    secondFactorCodePrompt: "أدخل رمز التحقق لإكمال تسجيل الدخول.",
     verificationCodeLabel: "رمز التحقق", verifyCode: "تحقق من الرمز", newPasswordLabel: "كلمة المرور الجديدة", newPasswordHelp: "استخدم ١٥ حرفاً على الأقل.", saveNewPassword: "تعيين كلمة مرور جديدة",
     backToSignIn: "العودة إلى تسجيل الدخول", additionalVerification: "يتطلب هذا الحساب طريقة تحقق إضافية. جرّب طريقة تسجيل دخول أخرى أو تواصل مع الدعم.",
     popupBlocked: "حظر المتصفح نافذة تسجيل الدخول عبر Google. افتح هذه الصفحة في علامة تبويب جديدة ثم حاول مرة أخرى.",
@@ -285,10 +289,9 @@ function AuthPage({ mode }: { mode: "sign-in" | "sign-up" }) {
   const completionUrl = `${basePath}/auth/complete?returnTo=${encodeURIComponent(destination)}`;
   const absoluteCompletionUrl = `${window.location.origin}${completionUrl}`;
   const securityUrl = `${window.location.origin}${basePath}/auth/complete?returnTo=${encodeURIComponent("/account/security")}`;
-  const googleCallbackUrl = new URL(
-    `${window.location.origin}${basePath}/sign-in/sso-callback`,
-  );
-  googleCallbackUrl.searchParams.set("sufraGooglePopup", "1");
+  const googleCallbackUrl = `${window.location.origin}${basePath}/sign-in/sso-callback`;
+  const googlePopupCallbackUrl = new URL(googleCallbackUrl);
+  googlePopupCallbackUrl.searchParams.set("sufraGooglePopup", "1");
   useEffect(() => {
     if (shouldRemember) {
       rememberReturnTo(window.localStorage, destination, window.location.origin);
@@ -324,6 +327,8 @@ function AuthPage({ mode }: { mode: "sign-in" | "sign-up" }) {
                 forgotPassword: t.forgotPassword,
                 sendResetCode: t.sendResetCode,
                 resetCodeSent: t.resetCodeSent,
+                secondFactorCodeSent: t.secondFactorCodeSent,
+                secondFactorCodePrompt: t.secondFactorCodePrompt,
                 verificationCodeLabel: t.verificationCodeLabel,
                 verifyCode: t.verifyCode,
                 newPasswordLabel: t.newPasswordLabel,
@@ -335,7 +340,8 @@ function AuthPage({ mode }: { mode: "sign-in" | "sign-up" }) {
               }}
               completionUrl={absoluteCompletionUrl}
               securityUrl={securityUrl}
-              googleCallbackUrl={googleCallbackUrl.toString()}
+              googleCallbackUrl={googleCallbackUrl}
+              googlePopupCallbackUrl={googlePopupCallbackUrl.toString()}
               onPasswordSetupRequired={setPasswordSetupRequired}
             />
             : <SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in?returnTo=${encodeURIComponent(destination)}`} forceRedirectUrl={completionUrl} fallbackRedirectUrl={completionUrl} />}
@@ -574,30 +580,87 @@ function PasswordSetupGate({ children }: { children: ReactNode }) {
 function SsoCallbackPage() {
   const t = useCopy();
   const [, navigate] = useLocation();
-  const completionUrl = `${window.location.origin}${basePath}/auth/complete?returnTo=${encodeURIComponent("/account")}`;
+  const { isLoaded, isSignedIn } = useAuth();
+  const handledRef = useRef(false);
+  const destination = getReturnTo(
+    new URLSearchParams(window.location.search).get("returnTo"),
+    window.localStorage,
+    window.location.origin,
+  );
+  const completionUrl = `${window.location.origin}${basePath}/auth/complete?returnTo=${encodeURIComponent(destination)}`;
   const isGooglePopup = new URLSearchParams(window.location.search).get("sufraGooglePopup") === "1";
+
+  const finishNavigation = useCallback((url: string) => {
+    if (handledRef.current) return;
+    handledRef.current = true;
+
+    if (!isGooglePopup) {
+      if (/^https?:\/\//.test(url)) window.location.href = url;
+      else navigate(stripBase(url));
+      return;
+    }
+
+    const nonce = typeof crypto !== "undefined" && "randomUUID" in crypto
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random()}`;
+    const message = { type: "sufra-google-sign-in-complete", redirectUrl: url, nonce };
+    const channel = typeof BroadcastChannel === "undefined"
+      ? null
+      : new BroadcastChannel("sufra-google-sign-in");
+    let settled = false;
+
+    const cleanup = () => {
+      window.removeEventListener("message", handleAck);
+      channel?.removeEventListener("message", handleAck);
+      channel?.close();
+    };
+
+    const handleAck = (event: MessageEvent) => {
+      if (event.origin && event.origin !== window.location.origin) return;
+      if (event.data?.type !== "sufra-google-sign-in-ack" || event.data?.nonce !== nonce) return;
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(fallbackTimer);
+      cleanup();
+      window.close();
+    };
+
+    window.addEventListener("message", handleAck);
+    channel?.addEventListener("message", handleAck);
+
+    try {
+      window.opener?.postMessage(message, window.location.origin);
+    } catch {
+      // BroadcastChannel below provides a same-origin fallback when the opener is isolated.
+    }
+    channel?.postMessage(message);
+
+    // If the opener is in a cross-site partitioned iframe (e.g. preview pane) and COOP
+    // severed window.opener, no ack will arrive. Navigate this window directly instead of
+    // closing it so the user lands in the signed-in app rather than stuck on /sign-in.
+    const fallbackTimer = window.setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      window.location.assign(url);
+    }, 350);
+  }, [isGooglePopup, navigate]);
+
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || handledRef.current) return;
+    const timer = window.setTimeout(() => {
+      if (!handledRef.current) {
+        finishNavigation(completionUrl);
+      }
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [completionUrl, finishNavigation, isLoaded, isSignedIn]);
+
   return <Layout><main className="page-frame profile-layout">
     <div className="surface-card"><p>{t.loading}</p>
       <HandleSSOCallback
         navigateToApp={({ decorateUrl }) => {
-          const url = decorateUrl(completionUrl);
-          if (isGooglePopup) {
-            const message = { type: "sufra-google-sign-in-complete", redirectUrl: url };
-            try {
-              window.opener?.postMessage(message, window.location.origin);
-            } catch {
-              // BroadcastChannel below provides a same-origin fallback when the opener is isolated.
-            }
-            if (typeof BroadcastChannel !== "undefined") {
-              const channel = new BroadcastChannel("sufra-google-sign-in");
-              channel.postMessage(message);
-              channel.close();
-            }
-            window.close();
-            return;
-          }
-          if (/^https?:\/\//.test(url)) window.location.href = url;
-          else navigate(stripBase(url));
+          finishNavigation(decorateUrl(completionUrl));
         }}
         navigateToSignIn={() => navigate("/sign-in")}
         navigateToSignUp={() => navigate("/sign-up")}

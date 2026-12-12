@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { useSignIn } from "@clerk/react";
+import { useClerk, useSignIn } from "@clerk/react";
 import { Link, useLocation } from "wouter";
-import { chooseEmailSignInMethod } from "../lib/email-sign-in";
+import {
+  chooseEmailSignInMethod,
+  extractClerkErrorMessage,
+  needsSecondFactorVerification,
+  pickSecondFactorStrategy,
+  type SecondFactorStrategy,
+} from "../lib/email-sign-in";
 import { clearReturnTo, rememberReturnTo } from "../lib/return-to";
 
 export interface SignInFlowCopy {
@@ -25,6 +31,8 @@ export interface SignInFlowCopy {
   forgotPassword: string;
   sendResetCode: string;
   resetCodeSent: string;
+  secondFactorCodeSent: string;
+  secondFactorCodePrompt: string;
   verificationCodeLabel: string;
   verifyCode: string;
   newPasswordLabel: string;
@@ -40,6 +48,7 @@ interface SignInFlowProps {
   completionUrl: string;
   securityUrl: string;
   googleCallbackUrl: string;
+  googlePopupCallbackUrl: string;
   onPasswordSetupRequired: (required: boolean) => void;
 }
 
@@ -53,14 +62,12 @@ type Step =
   | "new-password"
   | "second-factor";
 
-type SecondFactorStrategy = "email_code" | "phone_code" | "totp" | "backup_code";
-
-function getErrorMessage(error: unknown, fallback: string): string {
-  if (error && typeof error === "object" && "message" in error) {
-    const message = (error as { message?: unknown }).message;
-    if (typeof message === "string" && message) return message;
+function isEmbeddedIframe(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
   }
-  return fallback;
 }
 
 export function SignInFlow({
@@ -68,8 +75,10 @@ export function SignInFlow({
   completionUrl,
   securityUrl,
   googleCallbackUrl,
+  googlePopupCallbackUrl,
   onPasswordSetupRequired,
 }: SignInFlowProps) {
+  const clerk = useClerk();
   const { signIn, fetchStatus } = useSignIn();
   const [, navigate] = useLocation();
   const [email, setEmail] = useState("");
@@ -85,18 +94,46 @@ export function SignInFlow({
   const [message, setMessage] = useState("");
   const finalizing = useRef(false);
   const googlePopup = useRef<Window | null>(null);
+  const popupPollTimer = useRef<number | null>(null);
   const isBusy = fetchStatus === "fetching";
   const isEmailLinkCallback = window.location.pathname.endsWith("/sign-in/email-link");
   const setupPasswordRequested =
     new URLSearchParams(window.location.search).get("passwordSetup") === "1";
 
+  const stopPopupPolling = useCallback(() => {
+    if (popupPollTimer.current !== null) {
+      window.clearInterval(popupPollTimer.current);
+      popupPollTimer.current = null;
+    }
+  }, []);
+
   useEffect(() => {
-    function completeInOpener(redirectUrl: unknown) {
-      if (!googlePopup.current || typeof redirectUrl !== "string") return;
+    const channel = typeof BroadcastChannel === "undefined"
+      ? null
+      : new BroadcastChannel("sufra-google-sign-in");
+
+    function completeInOpener(
+      redirectUrl: unknown,
+      nonce: unknown,
+      replySource?: MessageEventSource | null,
+    ) {
+      if (typeof redirectUrl !== "string") return;
       try {
         const target = new URL(redirectUrl, window.location.origin);
         if (target.origin !== window.location.origin) return;
-        googlePopup.current.close();
+        const ack = { type: "sufra-google-sign-in-ack", nonce };
+        if (replySource && "postMessage" in replySource) {
+          try {
+            (replySource as Window).postMessage(ack, window.location.origin);
+          } catch {
+            // BroadcastChannel ack below handles isolated openers.
+          }
+        }
+        channel?.postMessage(ack);
+        stopPopupPolling();
+        if (googlePopup.current && !googlePopup.current.closed) {
+          googlePopup.current.close();
+        }
         googlePopup.current = null;
         window.location.assign(target.toString());
       } catch {
@@ -107,29 +144,26 @@ export function SignInFlow({
     function handleWindowMessage(event: MessageEvent) {
       if (
         event.origin !== window.location.origin ||
-        event.source !== googlePopup.current ||
         event.data?.type !== "sufra-google-sign-in-complete"
       ) return;
-      completeInOpener(event.data.redirectUrl);
+      completeInOpener(event.data.redirectUrl, event.data.nonce, event.source);
     }
 
-    const channel = typeof BroadcastChannel === "undefined"
-      ? null
-      : new BroadcastChannel("sufra-google-sign-in");
     function handleChannelMessage(event: MessageEvent) {
       if (event.data?.type === "sufra-google-sign-in-complete") {
-        completeInOpener(event.data.redirectUrl);
+        completeInOpener(event.data.redirectUrl, event.data.nonce);
       }
     }
 
     window.addEventListener("message", handleWindowMessage);
     channel?.addEventListener("message", handleChannelMessage);
     return () => {
+      stopPopupPolling();
       window.removeEventListener("message", handleWindowMessage);
       channel?.removeEventListener("message", handleChannelMessage);
       channel?.close();
     };
-  }, [copy.genericError]);
+  }, [copy.genericError, stopPopupPolling]);
 
   const finalize = useCallback(async (destination: string) => {
     if (finalizing.current || signIn.status !== "complete") return;
@@ -150,9 +184,46 @@ export function SignInFlow({
     });
     if (finalizeError) {
       finalizing.current = false;
-      setError(finalizeError.message || copy.genericError);
+      setError(extractClerkErrorMessage(finalizeError, copy.genericError));
     }
   }, [copy.genericError, navigate, signIn]);
+
+  const beginSecondFactor = useCallback(async (): Promise<boolean> => {
+    const strategy = pickSecondFactorStrategy(
+      signIn.supportedSecondFactors.map((factor) => factor.strategy),
+    );
+    if (!strategy) {
+      setError(copy.additionalVerification);
+      return false;
+    }
+    if (strategy === "email_code") {
+      const { error: codeError } = await signIn.mfa.sendEmailCode();
+      if (codeError) {
+        setError(extractClerkErrorMessage(codeError, copy.genericError));
+        return false;
+      }
+      setMessage(copy.secondFactorCodeSent);
+    } else if (strategy === "phone_code") {
+      const { error: codeError } = await signIn.mfa.sendPhoneCode();
+      if (codeError) {
+        setError(extractClerkErrorMessage(codeError, copy.genericError));
+        return false;
+      }
+      setMessage(copy.secondFactorCodeSent);
+    } else {
+      setMessage(copy.secondFactorCodePrompt);
+    }
+    setSecondFactorStrategy(strategy);
+    setSecondFactorCode("");
+    setStep("second-factor");
+    return true;
+  }, [
+    copy.additionalVerification,
+    copy.genericError,
+    copy.secondFactorCodePrompt,
+    copy.secondFactorCodeSent,
+    signIn,
+  ]);
 
   useEffect(() => {
     if (!isEmailLinkCallback) return;
@@ -189,9 +260,12 @@ export function SignInFlow({
     if (!normalizedEmail) return;
 
     try {
+      if (signIn.status !== "needs_identifier") {
+        await signIn.reset();
+      }
       const { error: createError } = await signIn.create({ identifier: normalizedEmail });
       if (createError) {
-        setError(getErrorMessage(createError, copy.genericError));
+        setError(extractClerkErrorMessage(createError, copy.genericError));
         return;
       }
 
@@ -221,23 +295,29 @@ export function SignInFlow({
       if (sendError) {
         onPasswordSetupRequired(false);
         clearReturnTo(window.localStorage);
-        setError(getErrorMessage(sendError, copy.genericError));
+        setError(extractClerkErrorMessage(sendError, copy.genericError));
         return;
       }
       setStep("link-sent");
       setMessage(copy.linkSent);
     } catch (caught) {
-      setError(getErrorMessage(caught, copy.genericError));
+      setError(extractClerkErrorMessage(caught, copy.genericError));
     }
   }
 
   async function submitPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setMessage("");
     try {
-      const { error: passwordError } = await signIn.password({ password });
+      const normalizedEmail = email.trim();
+      const { error: passwordError } = await signIn.password(
+        signIn.status === "needs_identifier" && normalizedEmail
+          ? { password, emailAddress: normalizedEmail }
+          : { password },
+      );
       if (passwordError) {
-        setError(getErrorMessage(passwordError, copy.genericError));
+        setError(extractClerkErrorMessage(passwordError, copy.genericError));
         return;
       }
       if (signIn.status === "complete") {
@@ -250,66 +330,76 @@ export function SignInFlow({
         setStep("new-password");
         return;
       }
-      if (signIn.status === "needs_second_factor") {
-        const strategy = signIn.supportedSecondFactors.find((factor) =>
-          factor.strategy === "email_code" ||
-          factor.strategy === "phone_code" ||
-          factor.strategy === "totp" ||
-          factor.strategy === "backup_code",
-        )?.strategy as SecondFactorStrategy | undefined;
-        if (!strategy) {
-          setError(copy.additionalVerification);
-          return;
-        }
-        if (strategy === "email_code") {
-          const { error: codeError } = await signIn.mfa.sendEmailCode();
-          if (codeError) {
-            setError(getErrorMessage(codeError, copy.genericError));
-            return;
-          }
-        } else if (strategy === "phone_code") {
-          const { error: codeError } = await signIn.mfa.sendPhoneCode();
-          if (codeError) {
-            setError(getErrorMessage(codeError, copy.genericError));
-            return;
-          }
-        }
-        setSecondFactorStrategy(strategy);
-        setSecondFactorCode("");
-        setStep("second-factor");
+      if (needsSecondFactorVerification(signIn.status)) {
+        await beginSecondFactor();
         return;
       }
       setError(copy.genericError);
     } catch (caught) {
-      setError(getErrorMessage(caught, copy.genericError));
+      setError(extractClerkErrorMessage(caught, copy.genericError));
     }
   }
 
   async function signInWithGoogle() {
     setError("");
+    setMessage("");
+
+    if (!isEmbeddedIframe()) {
+      try {
+        const { error: ssoError } = await signIn.sso({
+          strategy: "oauth_google",
+          redirectUrl: completionUrl,
+          redirectCallbackUrl: googleCallbackUrl,
+        });
+        if (ssoError) {
+          setError(extractClerkErrorMessage(ssoError, copy.genericError));
+        }
+      } catch (caught) {
+        setError(extractClerkErrorMessage(caught, copy.genericError));
+      }
+      return;
+    }
+
     const popup = window.open("about:blank", "", "popup,width=600,height=800");
     if (!popup) {
       setError(copy.popupBlocked);
       return;
     }
     googlePopup.current = popup;
+    stopPopupPolling();
+    popupPollTimer.current = window.setInterval(() => {
+      if (!googlePopup.current || googlePopup.current.closed) {
+        stopPopupPolling();
+        googlePopup.current = null;
+        void clerk.client?.reload?.();
+      }
+    }, 500);
 
     try {
       const { error: ssoError } = await signIn.sso({
         strategy: "oauth_google",
-        redirectUrl: googleCallbackUrl,
-        redirectCallbackUrl: googleCallbackUrl,
+        redirectUrl: googlePopupCallbackUrl,
+        redirectCallbackUrl: googlePopupCallbackUrl,
         popup,
       });
       if (ssoError) {
-        popup.close();
+        stopPopupPolling();
+        if (!popup.closed) popup.close();
         googlePopup.current = null;
-        setError(getErrorMessage(ssoError, copy.genericError));
+        setError(extractClerkErrorMessage(ssoError, copy.genericError));
+        return;
+      }
+      if (signIn.status === "complete") {
+        stopPopupPolling();
+        if (!popup.closed) popup.close();
+        googlePopup.current = null;
+        await finalize(completionUrl);
       }
     } catch (caught) {
-      popup.close();
+      stopPopupPolling();
+      if (!popup.closed) popup.close();
       googlePopup.current = null;
-      setError(getErrorMessage(caught, copy.genericError));
+      setError(extractClerkErrorMessage(caught, copy.genericError));
     }
   }
 
@@ -326,19 +416,19 @@ export function SignInFlow({
       if (signIn.status === "needs_identifier") {
         const { error: createError } = await signIn.create({ identifier: normalizedEmail });
         if (createError) {
-          setError(getErrorMessage(createError, copy.genericError));
+          setError(extractClerkErrorMessage(createError, copy.genericError));
           return;
         }
       }
       const { error: sendError } = await signIn.resetPasswordEmailCode.sendCode();
       if (sendError) {
-        setError(getErrorMessage(sendError, copy.genericError));
+        setError(extractClerkErrorMessage(sendError, copy.genericError));
         return;
       }
       setStep("reset-code");
       setMessage(copy.resetCodeSent);
     } catch (caught) {
-      setError(getErrorMessage(caught, copy.genericError));
+      setError(extractClerkErrorMessage(caught, copy.genericError));
     }
   }
 
@@ -355,16 +445,17 @@ export function SignInFlow({
         code: resetCode.trim(),
       });
       if (verifyError) {
-        setError(getErrorMessage(verifyError, copy.genericError));
+        setError(extractClerkErrorMessage(verifyError, copy.genericError));
         return;
       }
       if (signIn.status === "needs_new_password") {
+        setMessage("");
         setStep("new-password");
         return;
       }
       setError(copy.genericError);
     } catch (caught) {
-      setError(getErrorMessage(caught, copy.genericError));
+      setError(extractClerkErrorMessage(caught, copy.genericError));
     }
   }
 
@@ -376,7 +467,7 @@ export function SignInFlow({
         password: newPassword,
       });
       if (passwordError) {
-        setError(getErrorMessage(passwordError, copy.genericError));
+        setError(extractClerkErrorMessage(passwordError, copy.genericError));
         return;
       }
       if (signIn.status === "complete") {
@@ -385,9 +476,13 @@ export function SignInFlow({
         await finalize(completionUrl);
         return;
       }
+      if (needsSecondFactorVerification(signIn.status)) {
+        await beginSecondFactor();
+        return;
+      }
       setError(copy.genericError);
     } catch (caught) {
-      setError(getErrorMessage(caught, copy.genericError));
+      setError(extractClerkErrorMessage(caught, copy.genericError));
     }
   }
 
@@ -408,7 +503,7 @@ export function SignInFlow({
             ? await signIn.mfa.verifyTOTP({ code })
             : await signIn.mfa.verifyBackupCode({ code });
       if (response.error) {
-        setError(getErrorMessage(response.error, copy.genericError));
+        setError(extractClerkErrorMessage(response.error, copy.genericError));
         return;
       }
       if (signIn.status === "complete") {
@@ -419,11 +514,12 @@ export function SignInFlow({
       }
       setError(copy.genericError);
     } catch (caught) {
-      setError(getErrorMessage(caught, copy.genericError));
+      setError(extractClerkErrorMessage(caught, copy.genericError));
     }
   }
 
   async function resetEmail() {
+    stopPopupPolling();
     await signIn.reset();
     onPasswordSetupRequired(false);
     clearReturnTo(window.localStorage);
@@ -454,7 +550,10 @@ export function SignInFlow({
     <div className="auth-divider"><span>{copy.or}</span></div>
 
     {error && <div className="form-error" role="alert">{error}</div>}
-    {message && <div className="notice-recovery" role="status">{message}<br />{copy.linkInstructions}</div>}
+    {message && <div className="notice-recovery" role="status">
+      {message}
+      {step === "link-sent" && <><br />{copy.linkInstructions}</>}
+    </div>}
 
     {step === "email" && <form onSubmit={submitEmail}>
       <div className="field-stack">
