@@ -89,9 +89,9 @@
 }
 
 .rahman-location-method-panel {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
   gap: 16px;
   margin: 12px 0 14px;
   padding: 16px;
@@ -101,14 +101,15 @@
 }
 
 .rahman-location-method-panel > p {
-  max-width: 440px;
+  max-width: none;
   margin: 0;
   color: var(--ink-secondary);
   font-size: 13px;
+  line-height: 1.5;
 }
 
 .rahman-device-button {
-  flex: 0 0 auto;
+  justify-self: start;
   min-height: 44px;
   padding: 0 17px;
 }
