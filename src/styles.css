@@ -512,10 +512,6 @@ html[dir="rtl"] .intro-screen.is-docking .intro-stage {
 .rahman-detail-facts strong { font-size: 14px; }
 .rahman-description { white-space: pre-wrap; color: var(--ink-secondary); font-size: 16px; }
 .rahman-owner-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
-.rahman-place-picker { margin: 12px 0 18px; }
-.rahman-place-search { margin-bottom: 10px; }
-.rahman-place-search gmp-place-autocomplete { display: block; width: 100%; }
-.rahman-publish-map { width: 100%; min-height: 300px; border: 1px solid var(--border-soft); border-radius: 16px; background: var(--bg-subtle); }
 .rahman-public-place-field { margin-top: 16px; }
 .rahman-publish-fields { margin: 18px 0; }
 .rahman-detail .juice-btn-primary,

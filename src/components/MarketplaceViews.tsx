@@ -1,6 +1,4 @@
-/// <reference types="google.maps" />
-
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "wouter";
 import type {
@@ -24,140 +22,7 @@ import {
   resolveApproximateLocation,
   updateBooking,
 } from "../lib/api";
-import { loadGoogleMaps } from "./googleMaps";
-
-function RahmanPlacePicker({
-  language,
-  onPlace,
-  onPin,
-}: {
-  language: Language;
-  onPlace: (place: { name: string; placeId: string; area: string; city: string; countryCode: string; latitude: number; longitude: number }) => void;
-  onPin: (latitude: number, longitude: number) => void;
-}) {
-  const [mapError, setMapError] = useState("");
-  const [retryCount, setRetryCount] = useState(0);
-  const [placeLabel, setPlaceLabel] = useState("");
-  const [manualPlaceName, setManualPlaceName] = useState("");
-  const [manualArea, setManualArea] = useState("");
-  const [manualCity, setManualCity] = useState("");
-  const [manualCountryCode, setManualCountryCode] = useState("");
-  const [manualLatitude, setManualLatitude] = useState("");
-  const [manualLongitude, setManualLongitude] = useState("");
-  const [manualError, setManualError] = useState("");
-  const mapRef = useRef<HTMLDivElement | null>(null);
-  const searchRef = useRef<HTMLDivElement | null>(null);
-  const markerRef = useRef<google.maps.Marker | null>(null);
-  const onPlaceRef = useRef(onPlace);
-  const onPinRef = useRef(onPin);
-  onPlaceRef.current = onPlace;
-  onPinRef.current = onPin;
-
-  function submitManualPin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = manualPlaceName.trim();
-    const area = manualArea.trim();
-    const city = manualCity.trim();
-    const countryCode = manualCountryCode.trim().toUpperCase();
-    const latitude = Number(manualLatitude);
-    const longitude = Number(manualLongitude);
-    if (
-      !name || !area || !city || !manualLatitude.trim() || !manualLongitude.trim() || !/^[A-Z]{2}$/.test(countryCode) ||
-      !Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
-      !Number.isFinite(longitude) || longitude < -180 || longitude > 180
-    ) {
-      setManualError(language === "ar"
-        ? "أدخل المكان والمنطقة والمدينة ورمز الدولة وإحداثيات صحيحة."
-        : "Enter the place, area, city, country code, and valid coordinates.");
-      return;
-    }
-    const placeId = `manual:${countryCode}:${city.toLowerCase()}:${area.toLowerCase()}`;
-    setPlaceLabel(`${name}, ${area}, ${city}, ${countryCode}`);
-    setManualError("");
-    onPlaceRef.current({ name, placeId, area, city, countryCode, latitude, longitude });
-    onPinRef.current(latitude, longitude);
-  }
-
-  useEffect(() => {
-    let alive = true;
-    let map: google.maps.Map | undefined;
-    loadGoogleMaps().then(async () => {
-      if (!alive || !mapRef.current || !searchRef.current || !window.google.maps.importLibrary) return;
-      const places = await google.maps.importLibrary("places") as google.maps.PlacesLibrary;
-      if (!alive) return;
-      const autocomplete = new places.PlaceAutocompleteElement();
-      autocomplete.setAttribute("aria-label", language === "ar" ? "ابحث عن المكان العام" : "Search public place");
-      searchRef.current.replaceChildren(autocomplete);
-      map = new google.maps.Map(mapRef.current, {
-        center: { lat: 30.0444, lng: 31.2357 }, zoom: 11, mapTypeControl: false,
-        streetViewControl: false, fullscreenControl: true,
-      });
-      map.addListener("click", (event: google.maps.MapMouseEvent) => {
-        if (!event.latLng) return;
-        const lat = event.latLng.lat();
-        const lng = event.latLng.lng();
-        markerRef.current?.setMap(null);
-        markerRef.current = new google.maps.Marker({ map, position: event.latLng, draggable: true });
-        markerRef.current.addListener("dragend", (drag: google.maps.MapMouseEvent) => {
-          if (drag.latLng) onPin(drag.latLng.lat(), drag.latLng.lng());
-        });
-        onPinRef.current(lat, lng);
-      });
-      autocomplete.addEventListener("gmp-select", async (rawEvent: Event) => {
-        try {
-          const placePrediction = (rawEvent as Event & { placePrediction?: google.maps.places.PlacePrediction }).placePrediction;
-          if (!placePrediction) return;
-          const place = placePrediction.toPlace();
-          await place.fetchFields({ fields: ["displayName", "formattedAddress", "location", "id", "addressComponents"] });
-          const location = place.location;
-          if (!location) return;
-          const parts = place.addressComponents || [];
-          const getPart = (type: string) => parts.find((part) => part.types.includes(type))?.longText || "";
-          const country = parts.find((part) => part.types.includes("country"))?.shortText || "";
-          const city = getPart("locality") || getPart("postal_town") || getPart("administrative_area_level_2");
-          const area = getPart("sublocality") || getPart("neighborhood") || city;
-          const lat = location.lat();
-          const lng = location.lng();
-          const label = place.displayName || place.formattedAddress || "";
-          setPlaceLabel(label);
-          map?.setCenter(location); map?.setZoom(16);
-          markerRef.current?.setMap(null);
-          markerRef.current = new google.maps.Marker({ map, position: location, draggable: true, title: label });
-          markerRef.current.addListener("dragend", (drag: google.maps.MapMouseEvent) => {
-            if (drag.latLng) onPinRef.current(drag.latLng.lat(), drag.latLng.lng());
-          });
-          onPlaceRef.current({ name: label, placeId: place.id || "", area, city, countryCode: country, latitude: lat, longitude: lng });
-        } catch {
-          setMapError(language === "ar" ? "تعذر تحديد هذا المكان. حاول اختيار نتيجة أخرى." : "That place could not be selected. Choose another result.");
-        }
-      });
-    }).catch(() => setMapError(language === "ar" ? "تعذر تحميل خرائط Google. تحقق من إعداد المفتاح." : "Google Maps could not load. Check the API key configuration."));
-    return () => { alive = false; markerRef.current?.setMap(null); };
-  }, [language, retryCount]);
-
-  return <div className="rahman-place-picker">
-    <div ref={searchRef} className="rahman-place-search" />
-    {placeLabel && <p className="juice-location-status" role="status">{placeLabel}</p>}
-    <div ref={mapRef} className="rahman-publish-map" role="application" aria-label={language === "ar" ? "خريطة تحديد موقع المائدة العام" : "Map to choose the public table location"} />
-    <p className="juice-field-hint">{language === "ar" ? "اختر مكاناً عاماً من النتائج ثم ثبّت الدبوس الدقيق على الخريطة." : "Choose a public place from the results, then position the exact pin on the map."}</p>
-    {mapError && <>
-      <div className="form-error" role="alert">{mapError}<button type="button" className="retry-button" onClick={() => { setMapError(""); setRetryCount((count) => count + 1); }}>{language === "ar" ? "إعادة المحاولة" : "Retry map"}</button></div>
-      <p className="juice-field-hint">{language === "ar"
-        ? "الإحداثيات التي تدخلها ستظهر كدبوس عام يمكن للجميع رؤيته."
-        : "Coordinates entered here become a public pin visible to everyone."}</p>
-      <form className="offer-area-manual rahman-manual-pin" onSubmit={submitManualPin}>
-        <label><span>{language === "ar" ? "اسم المكان العام" : "Public place name"}</span><input required value={manualPlaceName} onChange={(event) => setManualPlaceName(event.target.value)} /></label>
-        <label><span>{language === "ar" ? "المنطقة" : "Area"}</span><input required value={manualArea} onChange={(event) => setManualArea(event.target.value)} /></label>
-        <label><span>{language === "ar" ? "المدينة" : "City"}</span><input required value={manualCity} onChange={(event) => setManualCity(event.target.value)} /></label>
-        <label><span>{language === "ar" ? "رمز الدولة" : "Country code"}</span><input required maxLength={2} placeholder="EG" value={manualCountryCode} onChange={(event) => setManualCountryCode(event.target.value)} /></label>
-        <label><span>{language === "ar" ? "خط العرض" : "Latitude"}</span><input required type="number" step="any" min={-90} max={90} value={manualLatitude} onChange={(event) => setManualLatitude(event.target.value)} /></label>
-        <label><span>{language === "ar" ? "خط الطول" : "Longitude"}</span><input required type="number" step="any" min={-180} max={180} value={manualLongitude} onChange={(event) => setManualLongitude(event.target.value)} /></label>
-        <button type="submit" className="juice-btn-primary">{language === "ar" ? "استخدام هذا الدبوس" : "Use this pin"}</button>
-        {manualError && <p className="form-error" role="alert">{manualError}</p>}
-      </form>
-    </>}
-  </div>;
-}
+import { RahmanPlacePicker as GeocodedRahmanPlacePicker } from "./RahmanPlacePicker";
 
 export type Language = "en" | "ar";
 
@@ -1540,7 +1405,7 @@ export function PublishOfferView({
               </div>}
             </div>
 
-            {kind === "rahman" ? <RahmanPlacePicker
+            {kind === "rahman" ? <GeocodedRahmanPlacePicker
               language={language}
               onPlace={(place) => {
                 setPlaceSelected(true);
