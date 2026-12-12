@@ -107,8 +107,6 @@ export interface OfferBaseInput {
   countryCode: string;
   eventDate: string;
   timeZone: string;
-  startTime: string;
-  endTime: string;
 }
 
 export interface SeatOfferInput extends OfferBaseInput {
@@ -120,6 +118,7 @@ export interface SeatOfferInput extends OfferBaseInput {
 
 export interface MealOfferInput extends OfferBaseInput {
   capacity: number;
+  pickupTime: string;
   foodDetails: string;
   dietaryDetails: string;
   allergens: string;

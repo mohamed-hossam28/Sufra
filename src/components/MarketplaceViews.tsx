@@ -5,6 +5,7 @@ import type {
   MarketplaceBooking,
   MarketplaceListing,
   MealOfferInput,
+  OfferKind,
   OfferAudience,
   SeatOfferInput,
 } from "../lib/account";
@@ -32,10 +33,14 @@ const copy = {
     pickup: "Pickup",
     host: "Host",
     hostRating: "Host rating",
-    everyone: "Everyone",
-    families: "Families",
-    women: "Women",
-    men: "Men",
+    everyone: "Everyone is welcome",
+    families: "Families with children",
+    women: "Women and girls",
+    men: "Men and boys",
+    everyoneAudienceHint: "Guests of any gender or household type can join.",
+    familiesAudienceHint: "Parents or guardians attending with children.",
+    womenAudienceHint: "Seats are intended for women and girls.",
+    menAudienceHint: "Seats are intended for men and boys.",
     genderWoman: "Woman",
     genderMan: "Man",
     genderAnother: "Another identity",
@@ -121,10 +126,15 @@ const copy = {
     countryCode: "Country code",
     eventDate: "Event-local date",
     timeZone: "IANA time zone",
-    startTime: "Start / pickup opens",
-    endTime: "End / pickup closes",
+    pickupTime: "Pickup time",
+    pickupTimeHint: "Choose the time guests should meet you to collect the meal.",
+    seatSunsetHint: "Seat requests close at local sunset, calculated from the approximate neighborhood.",
+    sunsetAttribution: "Sunset estimate uses OpenStreetMap data.",
+    sunsetUnavailable: "We could not calculate sunset for this neighborhood. Check the area and city, or try sharing your approximate location.",
+    scheduleDetails: "When",
     capacity: "Published capacity",
-    audience: "Intended audience",
+    audience: "Who is invited?",
+    audienceHint: "Choose who is welcome at your iftar table.",
     publishBtn: "Publish offer",
     publishingBtn: "Publishing…",
     publishedToast: "Offer published and live for verified members.",
@@ -152,10 +162,14 @@ const copy = {
     pickup: "استلام",
     host: "المضيف",
     hostRating: "تقييم المضيف",
-    everyone: "الجميع",
-    families: "العائلات",
-    women: "النساء",
-    men: "الرجال",
+    everyone: "الجميع مرحب بهم",
+    families: "العائلات مع أطفال",
+    women: "النساء والفتيات",
+    men: "الرجال والفتيان",
+    everyoneAudienceHint: "الجميع مرحب بهم بغض النظر عن النوع أو تكوين الأسرة.",
+    familiesAudienceHint: "الوالدان أو الأوصياء برفقة الأطفال.",
+    womenAudienceHint: "المقاعد مخصصة للنساء والفتيات.",
+    menAudienceHint: "المقاعد مخصصة للرجال والفتيان.",
     genderWoman: "امرأة",
     genderMan: "رجل",
     genderAnother: "هوية أخرى",
@@ -241,10 +255,15 @@ const copy = {
     countryCode: "رمز الدولة",
     eventDate: "التاريخ المحلي للفعالية",
     timeZone: "المنطقة الزمنية IANA",
-    startTime: "البداية / فتح الاستلام",
-    endTime: "النهاية / إغلاق الاستلام",
+    pickupTime: "موعد الاستلام",
+    pickupTimeHint: "حدد الموعد الذي يلتقي فيه الضيوف بك لاستلام الوجبة.",
+    seatSunsetHint: "تُغلق طلبات المقاعد عند غروب الشمس المحلي، ويُحسب من الحي التقريبي.",
+    sunsetAttribution: "تقدير الغروب يستخدم بيانات OpenStreetMap.",
+    sunsetUnavailable: "تعذر حساب الغروب لهذا الحي. تحقق من الحي والمدينة أو شارك موقعك التقريبي.",
+    scheduleDetails: "الموعد",
     capacity: "السعة المنشورة",
-    audience: "الفئة المستهدفة",
+    audience: "من المدعوون؟",
+    audienceHint: "اختر من ترحب بهم على مائدة الإفطار.",
     publishBtn: "نشر العرض",
     publishingBtn: "جارٍ النشر…",
     publishedToast: "تم نشر العرض وأصبح متاحاً للأعضاء الموثقين.",
@@ -268,28 +287,57 @@ const copy = {
 } as const;
 
 export function formatEventWindow(
+  type: OfferKind,
   startIso: string,
-  endIso: string,
   timeZone: string,
   language: Language,
 ): string {
   const locale = language === "ar" ? "ar-EG" : "en-US";
   try {
     const start = new Date(startIso);
-    const end = new Date(endIso);
     const datePart = new Intl.DateTimeFormat(locale, {
       timeZone,
       month: "short",
       day: "numeric",
     }).format(start);
+    if (type === "seat") return datePart;
     const timeFmt = new Intl.DateTimeFormat(locale, {
       timeZone,
       hour: "numeric",
       minute: "2-digit",
     });
-    return `${datePart} · ${timeFmt.format(start)} – ${timeFmt.format(end)} (${timeZone})`;
+    return `${datePart} · ${timeFmt.format(start)} (${timeZone})`;
   } catch {
     return startIso;
+  }
+}
+
+function formatEventDate(eventDate: string, language: Language): string {
+  const locale = language === "ar" ? "ar-EG" : "en-US";
+  try {
+    const noonUtc = new Date(`${eventDate}T12:00:00.000Z`);
+    return new Intl.DateTimeFormat(locale, {
+      timeZone: "UTC",
+      month: "short",
+      day: "numeric",
+    }).format(noonUtc);
+  } catch {
+    return eventDate;
+  }
+}
+
+function formatPickupTime(pickupTime: string, timeZone: string, language: Language): string {
+  const locale = language === "ar" ? "ar-EG" : "en-US";
+  try {
+    const time = new Date(`2000-01-01T${pickupTime}:00.000Z`);
+    const formattedTime = new Intl.DateTimeFormat(locale, {
+      timeZone: "UTC",
+      hour: "numeric",
+      minute: "2-digit",
+    }).format(time);
+    return `${formattedTime} (${timeZone})`;
+  } catch {
+    return pickupTime;
   }
 }
 
@@ -383,7 +431,7 @@ export function OfferCard({
               <circle cx="12" cy="12" r="10" />
               <polyline points="12 6 12 12 16 14" />
             </svg>
-            <span>{formatEventWindow(listing.start_at, listing.end_at, listing.time_zone, language)}</span>
+            <span>{formatEventWindow(listing.type, listing.start_at, listing.time_zone, language)}</span>
           </div>
           {isSeat ? (
             <div className="juice-meta-line">
@@ -509,7 +557,7 @@ export function OfferRequestDrawer({
               ? ` · ${Number(listing.host_score).toFixed(1)} (${listing.host_review_count})`
               : ""}
           </div>
-          <div>{formatEventWindow(listing.start_at, listing.end_at, listing.time_zone, language)}</div>
+          <div>{formatEventWindow(listing.type, listing.start_at, listing.time_zone, language)}</div>
           {isSeat ? (
             <>
               <div>
@@ -710,7 +758,9 @@ export function MyBookingsView({
                   </div>
 
                   <div className="juice-req-meta">
-                    {formatDateTime(booking.start_at, booking.time_zone, language)} · {t.requestedLabel}:{" "}
+                    {(booking.type && booking.time_zone
+                      ? formatEventWindow(booking.type, booking.start_at, booking.time_zone, language)
+                      : formatDateTime(booking.start_at, booking.time_zone, language))} · {t.requestedLabel}:{" "}
                     {booking.requested_quantity} · {t.heldLabel}: {booking.held_quantity}
                     {booking.counteroffer_quantity !== null
                       ? ` · ${t.counterofferedLabel}: ${booking.counteroffer_quantity}`
@@ -874,7 +924,9 @@ export function HostInboxView({
 
                   <div className="juice-req-meta">
                     {booking.type === "seat" ? t.seat : t.meal} · {booking.area_name}, {booking.city} ·{" "}
-                    {formatDateTime(booking.start_at, booking.time_zone, language)}
+                    {booking.type && booking.time_zone
+                      ? formatEventWindow(booking.type, booking.start_at, booking.time_zone, language)
+                      : formatDateTime(booking.start_at, booking.time_zone, language)}
                   </div>
                   <div className="juice-req-meta">
                     {t.requestedLabel}: {booking.requested_quantity} · {t.heldLabel}: {booking.held_quantity} ·{" "}
@@ -998,8 +1050,7 @@ export function PublishOfferView({
   const [locationStatus, setLocationStatus] = useState("");
   const [eventDate, setEventDate] = useState(() => todayLocal(1));
   const [timeZone, setTimeZone] = useState(defaultTz);
-  const [startTime, setStartTime] = useState("18:00");
-  const [endTime, setEndTime] = useState("20:00");
+  const [pickupTime, setPickupTime] = useState("18:00");
   const [capacity, setCapacity] = useState(3);
   const [audience, setAudience] = useState<OfferAudience>("everyone");
   const [householdDetails, setHouseholdDetails] = useState("");
@@ -1093,8 +1144,6 @@ export function PublishOfferView({
         countryCode: normalizedCountry,
         eventDate,
         timeZone: timeZone.trim(),
-        startTime,
-        endTime,
       };
       if (kind === "seat") {
         const input: SeatOfferInput = {
@@ -1109,6 +1158,7 @@ export function PublishOfferView({
         const input: MealOfferInput = {
           ...base,
           capacity,
+          pickupTime,
           foodDetails: foodDetails.trim(),
           dietaryDetails: dietaryDetails.trim(),
           allergens: allergens.trim(),
@@ -1123,7 +1173,13 @@ export function PublishOfferView({
       await onRefresh();
       onToast(t.publishedToast);
     } catch (caught) {
-      setError(caught instanceof ApiError ? caught.message : t.actionError);
+      setError(
+        caught instanceof ApiError
+          ? caught.code === "sunset_unavailable"
+            ? t.sunsetUnavailable
+            : caught.message
+          : t.actionError,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -1173,6 +1229,16 @@ export function PublishOfferView({
     kind === "seat"
       ? description.trim() || `${t.seat} · ${areaName || "Moqattam"}`
       : foodDetails.trim() || `${t.meal} · ${areaName || "Moqattam"}`;
+  const previewSchedule =
+    kind === "seat"
+      ? formatEventDate(eventDate, language)
+      : `${formatEventDate(eventDate, language)} · ${formatPickupTime(pickupTime, timeZone, language)}`;
+  const audienceOptions: Array<{ value: OfferAudience; label: string; hint: string }> = [
+    { value: "everyone", label: t.everyone, hint: t.everyoneAudienceHint },
+    { value: "families", label: t.families, hint: t.familiesAudienceHint },
+    { value: "women", label: t.women, hint: t.womenAudienceHint },
+    { value: "men", label: t.men, hint: t.menAudienceHint },
+  ];
 
   return (
     <section className="juice-view" aria-labelledby="publish-heading">
@@ -1324,53 +1390,56 @@ export function PublishOfferView({
             </div>
           </div>
 
-          <div className="juice-inline-fields">
-            <div className="juice-form-field">
-              <label htmlFor="pub-date">{t.eventDate}</label>
-              <input
-                id="pub-date"
-                type="date"
-                required
-                value={eventDate}
-                onChange={(event) => setEventDate(event.target.value)}
-              />
+          <section className="juice-schedule-box" aria-labelledby="pub-schedule-heading">
+            <h2 className="juice-schedule-heading" id="pub-schedule-heading">
+              {t.scheduleDetails}
+            </h2>
+            <div className="juice-inline-fields juice-schedule-fields">
+              <div className="juice-form-field">
+                <label htmlFor="pub-date">{t.eventDate}</label>
+                <input
+                  id="pub-date"
+                  type="date"
+                  required
+                  value={eventDate}
+                  onChange={(event) => setEventDate(event.target.value)}
+                />
+              </div>
+              <div className="juice-form-field">
+                <label htmlFor="pub-tz">{t.timeZone}</label>
+                <input
+                  id="pub-tz"
+                  type="text"
+                  required
+                  value={timeZone}
+                  onChange={(event) => setTimeZone(event.target.value)}
+                />
+              </div>
             </div>
-            <div className="juice-form-field">
-              <label htmlFor="pub-tz">{t.timeZone}</label>
-              <input
-                id="pub-tz"
-                type="text"
-                required
-                value={timeZone}
-                onChange={(event) => setTimeZone(event.target.value)}
-              />
-            </div>
-          </div>
+            {kind === "meal" ? (
+              <div className="juice-form-field juice-pickup-time-field">
+                <label htmlFor="pub-pickup-time">{t.pickupTime}</label>
+                <input
+                  id="pub-pickup-time"
+                  type="time"
+                  required
+                  max="23:58"
+                  value={pickupTime}
+                  onChange={(event) => setPickupTime(event.target.value)}
+                />
+                <p className="juice-field-hint">{t.pickupTimeHint}</p>
+              </div>
+            ) : (
+              <p className="juice-sunset-hint">
+                {t.seatSunsetHint}{" "}
+                <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+                  {t.sunsetAttribution}
+                </a>
+              </p>
+            )}
+          </section>
 
-          <div className="juice-inline-fields">
-            <div className="juice-form-field">
-              <label htmlFor="pub-start">{t.startTime}</label>
-              <input
-                id="pub-start"
-                type="time"
-                required
-                value={startTime}
-                onChange={(event) => setStartTime(event.target.value)}
-              />
-            </div>
-            <div className="juice-form-field">
-              <label htmlFor="pub-end">{t.endTime}</label>
-              <input
-                id="pub-end"
-                type="time"
-                required
-                value={endTime}
-                onChange={(event) => setEndTime(event.target.value)}
-              />
-            </div>
-          </div>
-
-          <div className="juice-inline-fields">
+          <div className="juice-inline-fields juice-publish-capacity">
             <div className="juice-form-field">
               <label htmlFor="pub-qty">{t.capacity}</label>
               <input
@@ -1383,22 +1452,35 @@ export function PublishOfferView({
                 onChange={(event) => setCapacity(Math.max(1, Number(event.target.value) || 1))}
               />
             </div>
-            {kind === "seat" && (
-              <div className="juice-form-field">
-                <label htmlFor="pub-audience">{t.audience}</label>
-                <select
-                  id="pub-audience"
-                  value={audience}
-                  onChange={(event) => setAudience(event.target.value as OfferAudience)}
-                >
-                  <option value="everyone">{t.everyone}</option>
-                  <option value="families">{t.families}</option>
-                  <option value="women">{t.women}</option>
-                  <option value="men">{t.men}</option>
-                </select>
-              </div>
-            )}
           </div>
+
+          {kind === "seat" && (
+            <fieldset className="juice-audience-fieldset">
+              <legend>{t.audience}</legend>
+              <p className="juice-audience-hint">{t.audienceHint}</p>
+              <div className="juice-audience-options">
+                {audienceOptions.map((option) => (
+                  <label
+                    key={option.value}
+                    className={`juice-audience-option${audience === option.value ? " active" : ""}`}
+                  >
+                    <input
+                      type="radio"
+                      name="pub-audience"
+                      value={option.value}
+                      checked={audience === option.value}
+                      required
+                      onChange={() => setAudience(option.value)}
+                    />
+                    <span className="juice-audience-option-copy">
+                      <strong>{option.label}</strong>
+                      <small>{option.hint}</small>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
 
           {kind === "seat" ? (
             <>
@@ -1491,9 +1573,7 @@ export function PublishOfferView({
                   <span>
                     {areaName || "Moqattam"}, {city || "Cairo"} · {kind === "seat" ? t.approxArea : t.pickup}
                   </span>
-                  <span>
-                    {eventDate} · {startTime} – {endTime} ({timeZone})
-                  </span>
+                  <span>{previewSchedule}</span>
                 </div>
                 <div className="juice-capacity-row">
                   <span className="juice-capacity-avail">
@@ -1533,7 +1613,7 @@ export function PublishOfferView({
                       </span>
                     </div>
                     <div className="juice-req-meta">
-                      {formatEventWindow(listing.start_at, listing.end_at, listing.time_zone, language)}
+                      {formatEventWindow(listing.type, listing.start_at, listing.time_zone, language)}
                     </div>
                     <div className="juice-req-meta">
                       {t.availableShort}: {listing.available_quantity} · {t.publishedShort}:{" "}

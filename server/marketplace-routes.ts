@@ -15,9 +15,15 @@ import {
 } from "./listing-service";
 import { BookingError, createBooking, transitionBooking } from "./booking-service";
 import { resolveApproximateLocation } from "./location-resolver";
+import {
+  resolveLocalSunsetTime,
+  SunsetResolutionError,
+  type SunsetLookupInput,
+} from "./sunset-service";
 
 interface MarketplaceDependencies extends AccountRouteDependencies {
   pool: Pool;
+  resolveSeatSunsetTime?: (input: SunsetLookupInput) => Promise<string>;
 }
 
 const resolveLocationSchema = z.object({
@@ -26,6 +32,14 @@ const resolveLocationSchema = z.object({
   language: z.enum(["en", "ar"]).default("en"),
 }).strict();
 
+function isValidClockTime(value: string): boolean {
+  const match = /^(\d{2}):(\d{2})$/.exec(value);
+  if (!match) return false;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  return hours < 24 && minutes < 60;
+}
+
 const baseListingSchema = z.object({
   areaPlaceId: z.string().trim().min(1).max(200),
   areaName: z.string().trim().min(1).max(120),
@@ -33,8 +47,6 @@ const baseListingSchema = z.object({
   countryCode: z.string().trim().regex(/^[a-zA-Z]{2}$/),
   eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   timeZone: z.string().trim().min(1).max(100),
-  startTime: z.string().regex(/^\d{2}:\d{2}$/),
-  endTime: z.string().regex(/^\d{2}:\d{2}$/),
 });
 
 const seatOfferSchema = baseListingSchema.extend({
@@ -46,6 +58,10 @@ const seatOfferSchema = baseListingSchema.extend({
 
 const mealOfferSchema = baseListingSchema.extend({
   capacity: z.number().int().min(1).max(100),
+  pickupTime: z.string().refine(
+    (time) => isValidClockTime(time) && time < "23:59",
+    "Choose a valid pickup time before 11:59 PM.",
+  ),
   foodDetails: z.string().trim().min(1).max(2000),
   dietaryDetails: z.string().trim().max(1000),
   allergens: z.string().trim().max(1000),
@@ -95,6 +111,10 @@ function sendMarketplaceError(error: unknown, response: Response): void {
     response.status(error.status).json({ code: error.code, error: error.message });
     return;
   }
+  if (error instanceof SunsetResolutionError) {
+    response.status(422).json({ code: "sunset_unavailable", error: error.message });
+    return;
+  }
   console.error("Marketplace request failed", error instanceof Error ? error.message : "unknown error");
   response.status(500).json({
     code: "marketplace_request_failed",
@@ -104,6 +124,15 @@ function sendMarketplaceError(error: unknown, response: Response): void {
 
 function sendValidationError(response: Response, message = "Check the submitted offer details."): void {
   response.status(400).json({ code: "invalid_input", error: message });
+}
+
+function internalEndTimeAfter(time: string, minutes = 60): string {
+  const [hours, minute] = time.split(":").map(Number);
+  const totalMinutes = Math.min(hours * 60 + minute + minutes, 23 * 60 + 59);
+  if (totalMinutes <= hours * 60 + minute) {
+    throw new ListingError("The event end time could not be calculated.", 400, "invalid_schedule");
+  }
+  return `${String(Math.floor(totalMinutes / 60)).padStart(2, "0")}:${String(totalMinutes % 60).padStart(2, "0")}`;
 }
 
 export function createListingsRouter(dependencies: MarketplaceDependencies) {
@@ -160,7 +189,18 @@ export function createListingsRouter(dependencies: MarketplaceDependencies) {
       if (!account) return;
       const parsed = seatOfferSchema.safeParse(request.body);
       if (!parsed.success) return sendValidationError(response);
-      const created = await createSeatOffer(dependencies.pool, account.account.id, parsed.data);
+      const startTime = await (dependencies.resolveSeatSunsetTime ?? resolveLocalSunsetTime)({
+        areaName: parsed.data.areaName,
+        city: parsed.data.city,
+        countryCode: parsed.data.countryCode,
+        eventDate: parsed.data.eventDate,
+        timeZone: parsed.data.timeZone,
+      });
+      const created = await createSeatOffer(dependencies.pool, account.account.id, {
+        ...parsed.data,
+        startTime,
+        endTime: internalEndTimeAfter(startTime),
+      });
       response.status(201).json(created);
     } catch (error) {
       sendMarketplaceError(error, response);
@@ -173,7 +213,11 @@ export function createListingsRouter(dependencies: MarketplaceDependencies) {
       if (!account) return;
       const parsed = mealOfferSchema.safeParse(request.body);
       if (!parsed.success) return sendValidationError(response);
-      const created = await createMealOffer(dependencies.pool, account.account.id, parsed.data);
+      const created = await createMealOffer(dependencies.pool, account.account.id, {
+        ...parsed.data,
+        startTime: parsed.data.pickupTime,
+        endTime: internalEndTimeAfter(parsed.data.pickupTime),
+      });
       response.status(201).json(created);
     } catch (error) {
       sendMarketplaceError(error, response);

@@ -1299,6 +1299,108 @@ html[dir="rtl"] .intro-screen.is-docking .intro-stage {
   font-size: 13px;
   font-weight: 500;
 }
+.juice-schedule-box {
+  padding: 18px;
+  margin: 4px 0 18px;
+  border-radius: 18px;
+  border: 1px solid var(--border-soft);
+  background: var(--bg-subtle);
+}
+.juice-schedule-heading {
+  margin: 0 0 14px;
+  color: var(--ink-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+.juice-schedule-fields {
+  margin-bottom: 2px;
+}
+.juice-sunset-hint,
+.juice-field-hint {
+  margin: 0;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.juice-sunset-hint a {
+  color: var(--forest);
+  font-weight: 600;
+  text-underline-offset: 2px;
+}
+.juice-pickup-time-field {
+  max-width: 360px;
+  margin: 0;
+}
+.juice-publish-capacity {
+  grid-template-columns: minmax(0, 1fr);
+  margin-bottom: 2px;
+}
+.juice-publish-capacity .juice-form-field {
+  max-width: 360px;
+}
+.juice-audience-fieldset {
+  min-width: 0;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+.juice-audience-fieldset legend {
+  padding: 0;
+  color: var(--ink-secondary);
+  font-size: 13px;
+  font-weight: 700;
+}
+.juice-audience-hint {
+  margin: 4px 0 10px;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+}
+.juice-audience-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.juice-audience-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: 13px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+.juice-audience-option:hover {
+  border-color: var(--amber);
+}
+.juice-audience-option.active {
+  border-color: var(--amber);
+  background: #fff9e9;
+  box-shadow: 0 0 0 2px rgba(249, 185, 36, 0.12);
+}
+.juice-audience-option input[type="radio"] {
+  flex: 0 0 auto;
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+  accent-color: var(--forest);
+}
+.juice-audience-option-copy {
+  display: grid;
+  gap: 3px;
+}
+.juice-audience-option-copy strong {
+  color: var(--ink-primary);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.juice-audience-option-copy small {
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
 .juice-form-field {
   display: flex;
   flex-direction: column;
@@ -1770,6 +1872,9 @@ html[dir="rtl"] .juice-form-field select {
 
 @media (max-width: 620px) {
   .juice-inline-fields {
+    grid-template-columns: 1fr;
+  }
+  .juice-audience-options {
     grid-template-columns: 1fr;
   }
 }

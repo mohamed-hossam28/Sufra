@@ -53,7 +53,11 @@ async function createUser(): Promise<TestUser> {
   };
 }
 
-async function startApi(users: TestUser[]): Promise<TestApi> {
+async function startApi(
+  users: TestUser[],
+  resolveSeatSunsetTime: (input: { eventDate: string; timeZone: string }) => Promise<string> =
+    async () => "23:58",
+): Promise<TestApi> {
   const identities = new Map(users.map((user) => [user.clerkUserId, user.identity]));
   const app = express();
   app.use(express.json());
@@ -66,6 +70,7 @@ async function startApi(users: TestUser[]): Promise<TestApi> {
       if (!identity) throw new Error("Unknown test identity.");
       return identity;
     },
+    resolveSeatSunsetTime,
   };
   app.use("/api/listings", createListingsRouter(dependencies));
   app.use("/api/bookings", createBookingsRouter(dependencies));
@@ -95,9 +100,7 @@ async function api<T>(
   return { status: response.status, data: await response.json() as T };
 }
 
-function eventSchedule(minutesAhead: number) {
-  const start = new Date(Date.now() + minutesAhead * 60_000);
-  const end = new Date(start.getTime() + 90 * 60_000);
+function eventScheduleFor(start: Date) {
   return {
     areaPlaceId: `test-place-${randomUUID()}`,
     areaName: "Moqattam",
@@ -105,9 +108,11 @@ function eventSchedule(minutesAhead: number) {
     countryCode: "EG",
     eventDate: start.toISOString().slice(0, 10),
     timeZone: "UTC",
-    startTime: start.toISOString().slice(11, 16),
-    endTime: end.toISOString().slice(11, 16),
   };
+}
+
+function eventSchedule(minutesAhead: number) {
+  return eventScheduleFor(new Date(Date.now() + minutesAhead * 60_000));
 }
 
 async function publishSeat(app: TestApi, host: TestUser, capacity: number, minutesAhead = 60) {
@@ -145,6 +150,23 @@ test("listing APIs publish distinct typed offers and guard description/capacity 
   const app = await startApi([host, guest]);
   try {
     const shared = eventSchedule(45);
+    const timedSeatPayload = {
+      ...shared,
+      startTime: "18:00",
+      endTime: "20:00",
+      capacity: 3,
+      audience: "everyone",
+      householdDetails: "A welcoming family home.",
+      description: "Freshly prepared iftar in an approximate neighborhood.",
+    };
+    const legacyTimedSeat = await api<{ code: string }>(
+      app,
+      host,
+      "/api/listings/seats",
+      timedSeatPayload,
+    );
+    assert.equal(legacyTimedSeat.status, 400);
+
     const seat = await api<{ id: string }>(app, host, "/api/listings/seats", {
       ...shared,
       capacity: 3,
@@ -152,8 +174,10 @@ test("listing APIs publish distinct typed offers and guard description/capacity 
       householdDetails: "A family household.",
       description: "Three seats around a shared iftar table.",
     });
+    const mealSchedule = new Date(Date.now() + 55 * 60_000);
     const meal = await api<{ id: string }>(app, host, "/api/listings/meals", {
-      ...eventSchedule(55),
+      ...eventScheduleFor(mealSchedule),
+      pickupTime: mealSchedule.toISOString().slice(11, 16),
       capacity: 5,
       foodDetails: "Rice, chicken, and soup.",
       dietaryDetails: "Nut-free option available.",
@@ -173,6 +197,8 @@ test("listing APIs publish distinct typed offers and guard description/capacity 
     assert.equal(seatRecord?.host_gender, "woman");
     assert.equal(seatRecord?.audience, "families");
     assert.equal(seatRecord?.household_details, "A family household.");
+    assert.equal(new Date(String(seatRecord?.start_at)).toISOString().slice(11, 19), "23:58:00");
+    assert.equal(new Date(String(seatRecord?.end_at)).toISOString().slice(11, 19), "23:59:00");
     assert.equal(mealRecord?.food_details, "Rice, chicken, and soup.");
     assert.equal(mealRecord?.allergens, "Contains dairy.");
 
@@ -370,7 +396,11 @@ test("API preserves counteroffer expiry, releases capacity, and creates confirma
       [request.data.id],
     );
     const expiry = original.rows[0]?.expires_at.toISOString();
-    assert.equal(original.rows[0]?.expires_at.toISOString(), original.rows[0]?.cutoff_at.toISOString());
+    const originalRow = original.rows[0];
+    assert.ok(originalRow);
+    assert.ok(originalRow.expires_at.getTime() - Date.now() > 119 * 60_000);
+    assert.ok(originalRow.expires_at.getTime() - Date.now() < 121 * 60_000);
+    assert.ok(originalRow.expires_at < originalRow.cutoff_at);
     const counter = await api<{ status: string; heldQuantity: number }>(
       app,
       host,
@@ -468,7 +498,10 @@ test("API expires holds, releases capacity after decline, and records late cance
   const guest = await createUser();
   const nextGuest = await createUser();
   const replacementGuest = await createUser();
-  const app = await startApi([host, guest, nextGuest, replacementGuest]);
+  const app = await startApi(
+    [host, guest, nextGuest, replacementGuest],
+    async () => new Date(Date.now() + 15 * 60_000).toISOString().slice(11, 16),
+  );
   try {
     const expiringListing = await publishSeat(app, host, 1);
     const expiringRequest = await api<{ id: string }>(

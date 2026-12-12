@@ -50,7 +50,7 @@ The quantity reserved for a pending request until its deadline or an earlier dec
 A host’s offer of fewer seats or meal portions on a pending request. The reduced quantity remains held until the original hold deadline unless the requester acts sooner.
 
 **Booking cutoff**  
-The time after which a seat, meal, or volunteer request can no longer be submitted or confirmed. It is the start of the iftar, pickup window, or volunteer shift.
+The time after which a request can no longer be submitted or confirmed. Seat offers use calculated local sunset; extra meal offers use the host's single pickup time.
 
 **Reservation chat**  
 The private conversation between the two participants in one confirmed booking. Its history remains readable and reportable after cancellation or an account stop.
