@@ -106,6 +106,7 @@ export interface MarketplaceBooking {
   requester_profile_status?: ProfileStatus | null;
   requester_score?: number | null;
   requester_review_count?: number;
+  chat_id?: string | null;
 }
 
 export interface OfferBaseInput {
@@ -152,4 +153,105 @@ export interface ResolvedExactLocation {
   displayName: string;
   latitude: number;
   longitude: number;
+}
+
+export type NotificationCategory = "request" | "message";
+
+export type NotificationEventType =
+  | "booking_requested"
+  | "booking_counteroffered"
+  | "counteroffer_accepted"
+  | "counteroffer_declined"
+  | "booking_approved"
+  | "booking_declined"
+  | "booking_withdrawn"
+  | "booking_expired"
+  | "booking_cancelled"
+  | "booking_cancelled_account_stop"
+  | "chat_message"
+  | "location_shared"
+  | "location_corrected"
+  | "rating_available";
+
+export type ChatLocationCard =
+  | {
+      state: "not_shared";
+      canCopyAndOpenMaps: false;
+    }
+  | {
+      state: "redacted";
+      reason: "booking_cancelled" | "account_stopped";
+      canCopyAndOpenMaps: false;
+    }
+  | {
+      state: "shared";
+      versionId: string;
+      versionNumber: number;
+      label: string;
+      latitude: number;
+      longitude: number;
+      arrivalTime: string;
+      note: string;
+      sharedAt: string;
+      canCopyAndOpenMaps: true;
+    };
+
+export interface ReservationChatSummary {
+  id: string;
+  bookingId: string;
+  listingId: string;
+  listingType: "seat" | "meal";
+  bookingStatus: string;
+  areaName: string;
+  city: string;
+  eventDate: string;
+  timeZone: string;
+  startAt: string;
+  startTime: string;
+  endTime: string;
+  heldQuantity: number;
+  viewerRole: "host" | "guest";
+  counterpartPublicCode: string;
+  canSend: boolean;
+  readOnlyReason: "booking_cancelled" | "account_stopped" | null;
+  hasLocationShared: boolean;
+  unreadCount: number;
+  updatedAt: string;
+  lastMessageAt: string | null;
+}
+
+export interface ChatMessageDto {
+  id: string;
+  senderPublicCode: string;
+  isOwn: boolean;
+  body: string;
+  createdAt: string;
+}
+
+export interface ReservationChatDetail {
+  chat: ReservationChatSummary;
+  canShareLocation: boolean;
+  defaultArrivalTime: string;
+  pickupWindowStart: string | null;
+  pickupWindowEnd: string | null;
+  locationCard: ChatLocationCard;
+  messages: ChatMessageDto[];
+}
+
+export interface NotificationItem {
+  id: string;
+  category: NotificationCategory;
+  eventType: NotificationEventType;
+  bookingId: string | null;
+  chatId: string | null;
+  actorPublicCode: string | null;
+  readAt: string | null;
+  createdAt: string;
+  destination: "chat" | "bookings" | "inbox";
+}
+
+export interface NotificationsSnapshot {
+  notifications: NotificationItem[];
+  unreadRequestsCount: number;
+  unreadMessagesCount: number;
 }

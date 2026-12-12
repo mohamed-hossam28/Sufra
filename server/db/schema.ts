@@ -271,3 +271,170 @@ export const bookingEvents = pgTable(
     uniqueIndex("booking_events_once_per_booking_type").on(table.bookingId, table.eventType),
   ],
 );
+
+export const reservationChats = pgTable(
+  "reservation_chats",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    hostAccountId: uuid("host_account_id")
+      .notNull()
+      .references(() => accounts.id),
+    guestAccountId: uuid("guest_account_id")
+      .notNull()
+      .references(() => accounts.id),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("reservation_chats_one_per_booking").on(table.bookingId),
+    index("reservation_chats_host_idx").on(table.hostAccountId, table.updatedAt),
+    index("reservation_chats_guest_idx").on(table.guestAccountId, table.updatedAt),
+  ],
+);
+
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => reservationChats.id, { onDelete: "cascade" }),
+    senderAccountId: uuid("sender_account_id")
+      .notNull()
+      .references(() => accounts.id),
+    clientSendId: text("client_send_id").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("chat_messages_idempotent_send").on(
+      table.chatId,
+      table.senderAccountId,
+      table.clientSendId,
+    ),
+    index("chat_messages_thread_idx").on(table.chatId, table.createdAt, table.id),
+    check("chat_messages_body_check", sql`length(trim(${table.body})) between 1 and 2000`),
+    check(
+      "chat_messages_client_send_id_check",
+      sql`length(trim(${table.clientSendId})) between 1 and 120`,
+    ),
+  ],
+);
+
+export const chatReadPositions = pgTable(
+  "chat_read_positions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => reservationChats.id, { onDelete: "cascade" }),
+    accountId: uuid("account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    lastReadMessageId: uuid("last_read_message_id").references(() => chatMessages.id, {
+      onDelete: "set null",
+    }),
+    lastReadAt: timestamp("last_read_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("chat_read_positions_per_account").on(table.chatId, table.accountId),
+  ],
+);
+
+export const chatLocationVersions = pgTable(
+  "chat_location_versions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    chatId: uuid("chat_id")
+      .notNull()
+      .references(() => reservationChats.id, { onDelete: "cascade" }),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    sharedByAccountId: uuid("shared_by_account_id")
+      .notNull()
+      .references(() => accounts.id),
+    versionNumber: integer("version_number").notNull(),
+    label: text("label").notNull(),
+    latitude: doublePrecision("latitude").notNull(),
+    longitude: doublePrecision("longitude").notNull(),
+    arrivalTime: time("arrival_time").notNull(),
+    note: text("note").notNull().default(""),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("chat_location_versions_per_chat_version").on(table.chatId, table.versionNumber),
+    index("chat_location_versions_booking_idx").on(table.bookingId, table.versionNumber),
+    check("chat_location_versions_version_check", sql`${table.versionNumber} >= 1`),
+    check("chat_location_versions_lat_check", sql`${table.latitude} between -90 and 90`),
+    check("chat_location_versions_lng_check", sql`${table.longitude} between -180 and 180`),
+    check("chat_location_versions_label_check", sql`length(trim(${table.label})) between 1 and 240`),
+  ],
+);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    recipientAccountId: uuid("recipient_account_id")
+      .notNull()
+      .references(() => accounts.id, { onDelete: "cascade" }),
+    eventKey: text("event_key").notNull(),
+    category: text("category").notNull(),
+    eventType: text("event_type").notNull(),
+    bookingId: uuid("booking_id").references(() => bookings.id, { onDelete: "cascade" }),
+    chatId: uuid("chat_id").references(() => reservationChats.id, { onDelete: "cascade" }),
+    actorPublicCode: text("actor_public_code"),
+    readAt: timestamp("read_at", { withTimezone: true, mode: "date" }),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("notifications_once_per_recipient_event").on(
+      table.recipientAccountId,
+      table.eventKey,
+    ),
+    index("notifications_recipient_idx").on(
+      table.recipientAccountId,
+      table.readAt,
+      table.createdAt,
+    ),
+    check("notifications_category_check", sql`${table.category} in ('request', 'message')`),
+    check(
+      "notifications_event_type_check",
+      sql`${table.eventType} in (
+        'booking_requested',
+        'booking_counteroffered',
+        'counteroffer_accepted',
+        'counteroffer_declined',
+        'booking_approved',
+        'booking_declined',
+        'booking_withdrawn',
+        'booking_expired',
+        'booking_cancelled',
+        'booking_cancelled_account_stop',
+        'chat_message',
+        'location_shared',
+        'location_corrected',
+        'rating_available'
+      )`,
+    ),
+  ],
+);

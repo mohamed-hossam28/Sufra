@@ -111,6 +111,7 @@ const copy = {
     acceptCounter: "Accept counteroffer",
     declineCounter: "Decline counteroffer",
     cancelBooking: "Cancel booking",
+    openChat: "Open private chat",
     status: {
       pending: "Pending",
       counteroffered: "Counteroffer",
@@ -166,6 +167,8 @@ const copy = {
     offerUpdatedToast: "Offer updated.",
     offerCancelledToast: "Offer canceled. Publish a new offer for a different schedule.",
     actionError: "We could not complete this action. Please try again.",
+    requiredFields: "Complete the required fields before publishing.",
+    seatRequiredFields: "Add household details and an offer description before publishing an iftar seat.",
     publishedStatus: "Published",
     cancelledStatus: "Cancelled",
     availableShort: "Available",
@@ -251,6 +254,7 @@ const copy = {
     acceptCounter: "قبول العرض البديل",
     declineCounter: "رفض العرض البديل",
     cancelBooking: "إلغاء الحجز",
+    openChat: "فتح المحادثة الخاصة",
     status: {
       pending: "قيد الانتظار",
       counteroffered: "عرض بديل",
@@ -306,6 +310,8 @@ const copy = {
     offerUpdatedToast: "تم تحديث العرض.",
     offerCancelledToast: "تم إلغاء العرض. انشر عرضاً جديداً لموعد مختلف.",
     actionError: "تعذر إكمال هذا الإجراء. حاول مرة أخرى.",
+    requiredFields: "أكمل الحقول المطلوبة قبل نشر العرض.",
+    seatRequiredFields: "أضف تفاصيل الأسرة ووصف العرض قبل نشر مقاعد الإفطار.",
     publishedStatus: "منشور",
     cancelledStatus: "ملغى",
     availableShort: "المتاح",
@@ -745,12 +751,14 @@ export function MyBookingsView({
   bookings,
   language,
   onBrowseOffers,
+  onOpenChat,
   onRefresh,
   onToast,
 }: {
   bookings: MarketplaceBooking[];
   language: Language;
   onBrowseOffers: () => void;
+  onOpenChat: (chatId: string) => void;
   onRefresh: () => Promise<void>;
   onToast: (message: string) => void;
 }) {
@@ -880,6 +888,15 @@ export function MyBookingsView({
                         {t.withdraw}
                       </button>
                     )}
+                    {booking.chat_id && (
+                      <button
+                        type="button"
+                        className="juice-btn-sm juice-btn-sm-forest"
+                        onClick={() => onOpenChat(booking.chat_id as string)}
+                      >
+                        {t.openChat}
+                      </button>
+                    )}
                     {canCancel && (
                       <button
                         type="button"
@@ -905,12 +922,14 @@ export function HostInboxView({
   inbox,
   language,
   onGoPublish,
+  onOpenChat,
   onRefresh,
   onToast,
 }: {
   inbox: MarketplaceBooking[];
   language: Language;
   onGoPublish: () => void;
+  onOpenChat: (chatId: string) => void;
   onRefresh: () => Promise<void>;
   onToast: (message: string) => void;
 }) {
@@ -1067,6 +1086,15 @@ export function HostInboxView({
                         onClick={() => runHostAction(booking.id, "decline")}
                       >
                         {t.decline}
+                      </button>
+                    )}
+                    {booking.chat_id && (
+                      <button
+                        type="button"
+                        className="juice-btn-sm juice-btn-sm-forest"
+                        onClick={() => onOpenChat(booking.chat_id as string)}
+                      >
+                        {t.openChat}
                       </button>
                     )}
                     {canCancel && (
@@ -1347,7 +1375,19 @@ export function PublishOfferView({
       </div>
 
       <div className="juice-publish-grid">
-        <form className="juice-panel" onSubmit={handlePublish}>
+        <form
+          className="juice-panel"
+          onSubmit={handlePublish}
+          onInvalidCapture={(event) => {
+            const target = event.target as HTMLInputElement | HTMLTextAreaElement;
+            setError(
+              kind === "seat" &&
+                (target.id === "pub-household" || target.id === "pub-desc")
+                ? t.seatRequiredFields
+                : t.requiredFields,
+            );
+          }}
+        >
           <div className="juice-filter-chips" style={{ marginBottom: 20 }}>
             <button
               type="button"

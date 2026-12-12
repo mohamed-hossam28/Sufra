@@ -1,10 +1,15 @@
 import type {
   AccountSnapshot,
   BookingStatus,
+  ChatLocationCard,
+  ChatMessageDto,
   MarketplaceBooking,
   MarketplaceListing,
   MealOfferInput,
+  NotificationsSnapshot,
   RahmanTableInput,
+  ReservationChatDetail,
+  ReservationChatSummary,
   ResolvedExactLocation,
   SeatOfferInput,
   ParticipationEligibility,
@@ -226,5 +231,74 @@ export function updateBooking(
   return request(`/api/bookings/${encodeURIComponent(bookingId)}/${action}`, {
     method: "POST",
     ...(quantity === undefined ? {} : { body: JSON.stringify({ quantity }) }),
+  });
+}
+
+export function getReservationChats(): Promise<{ chats: ReservationChatSummary[] }> {
+  return request<{ chats: ReservationChatSummary[] }>("/api/chats");
+}
+
+export function getReservationChatDetail(chatId: string): Promise<ReservationChatDetail> {
+  return request<ReservationChatDetail>(`/api/chats/${encodeURIComponent(chatId)}`);
+}
+
+export function sendReservationChatMessage(
+  chatId: string,
+  input: { clientSendId: string; body: string },
+): Promise<{ message: ChatMessageDto; deduplicated: boolean }> {
+  return request<{ message: ChatMessageDto; deduplicated: boolean }>(
+    `/api/chats/${encodeURIComponent(chatId)}/messages`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function markReservationChatRead(
+  chatId: string,
+  lastReadMessageId?: string | null,
+): Promise<{ ok: true }> {
+  return request<{ ok: true }>(`/api/chats/${encodeURIComponent(chatId)}/read`, {
+    method: "POST",
+    body: JSON.stringify(lastReadMessageId ? { lastReadMessageId } : {}),
+  });
+}
+
+export function shareReservationChatLocation(
+  chatId: string,
+  input: {
+    label: string;
+    latitude: number;
+    longitude: number;
+    arrivalTime?: string;
+    note?: string;
+    confirmed: boolean;
+  },
+): Promise<{ locationCard: ChatLocationCard }> {
+  return request<{ locationCard: ChatLocationCard }>(
+    `/api/chats/${encodeURIComponent(chatId)}/location`,
+    {
+      method: "POST",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export function getNotifications(): Promise<NotificationsSnapshot> {
+  return request<NotificationsSnapshot>("/api/notifications");
+}
+
+export function markNotificationRead(notificationId: string): Promise<{ ok: true }> {
+  return request<{ ok: true }>(`/api/notifications/${encodeURIComponent(notificationId)}/read`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function markAllRequestNotificationsRead(): Promise<{ ok: true }> {
+  return request<{ ok: true }>("/api/notifications/read-all-requests", {
+    method: "POST",
+    body: JSON.stringify({}),
   });
 }
