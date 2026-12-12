@@ -105,6 +105,24 @@ export function getMyListings(): Promise<{ listings: MarketplaceListing[] }> {
   return request("/api/listings/mine");
 }
 
+export interface ResolvedApproximateLocation {
+  areaName: string;
+  city: string;
+  countryCode: string;
+  areaPlaceId: string;
+}
+
+export function resolveApproximateLocation(input: {
+  latitude: number;
+  longitude: number;
+  language: "en" | "ar";
+}): Promise<ResolvedApproximateLocation> {
+  return request<ResolvedApproximateLocation>("/api/listings/resolve-location", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
 export function publishSeatOffer(input: SeatOfferInput): Promise<{ id: string }> {
   return request("/api/listings/seats", {
     method: "POST",

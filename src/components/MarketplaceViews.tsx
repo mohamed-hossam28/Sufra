@@ -15,6 +15,7 @@ import {
   publishMealOffer,
   publishSeatOffer,
   requestBooking,
+  resolveApproximateLocation,
   updateBooking,
 } from "../lib/api";
 
@@ -131,11 +132,24 @@ const copy = {
     } as Record<BookingStatus, string>,
     publishTitle: "Publish an offer",
     publishSubtitle: "Share iftar seats at your table or extra meal portions for neighborhood pickup.",
+    locationSectionTitle: "Neighborhood & approximate location",
+    locationPrivacyHint: "Share your approximate neighborhood to auto-fill, or enter it manually. Exact addresses are never shared.",
+    locationModeShare: "Share approximate location",
+    locationModeManual: "Enter manually",
+    shareApproxLocationBtn: "Share approximate location",
+    locatingBtn: "Finding neighborhood…",
+    locationFilled: (area: string, cityName: string) =>
+      `Approximate location filled: ${area}, ${cityName}. You can still edit any field below.`,
+    locationUnsupported: "Location sharing is not supported in this browser. Please enter your neighborhood manually.",
+    locationPermissionDenied: "Location permission was denied. You can enter your neighborhood manually below.",
+    locationUnavailable: "Could not detect your approximate location. Please enter your neighborhood manually below.",
+    locationTimeout: "Location lookup timed out. Please try again or enter your neighborhood manually.",
     areaPreset: "Quick neighborhood preset",
     customArea: "Custom area",
-    areaName: "Approximate area",
-    placeId: "Google Place ID",
+    areaName: "Approximate neighborhood / area",
+    areaPlaceholder: "Example: Moqattam, Maadi, Nasr City",
     city: "City",
+    cityPlaceholder: "Example: Cairo",
     countryCode: "Country code",
     eventDate: "Event-local date",
     timeZone: "IANA time zone",
@@ -240,11 +254,24 @@ const copy = {
     } as Record<BookingStatus, string>,
     publishTitle: "انشر عرضاً",
     publishSubtitle: "شارك مقاعد إفطار على مائدتك أو وجبات إضافية للاستلام في منطقتك.",
+    locationSectionTitle: "الحي والموقع التقريبي",
+    locationPrivacyHint: "شارك موقعك التقريبي لملء الحقول تلقائياً، أو أدخل الحي يدوياً. لا يتم مشاركة العنوان الدقيق أبداً.",
+    locationModeShare: "مشاركة الموقع التقريبي",
+    locationModeManual: "إدخال يدوي",
+    shareApproxLocationBtn: "مشاركة الموقع التقريبي",
+    locatingBtn: "جارٍ تحديد الحي…",
+    locationFilled: (area: string, cityName: string) =>
+      `تم ملء الموقع التقريبي: ${area}، ${cityName}. يمكنك تعديل أي حقل أدناه.`,
+    locationUnsupported: "مشاركة الموقع غير مدعومة في هذا المتصفح. يرجى إدخال الحي يدوياً.",
+    locationPermissionDenied: "تم رفض إذن الموقع. يمكنك إدخال الحي يدوياً أدناه.",
+    locationUnavailable: "تعذر تحديد موقعك التقريبي. يرجى إدخال الحي يدوياً أدناه.",
+    locationTimeout: "انتهت مهلة تحديد الموقع. حاول مرة أخرى أو أدخل الحي يدوياً.",
     areaPreset: "اختيار سريع للمنطقة",
     customArea: "منطقة مخصصة",
-    areaName: "المنطقة التقريبية",
-    placeId: "معرّف Google Place",
+    areaName: "الحي / المنطقة التقريبية",
+    areaPlaceholder: "مثال: المقطم، المعادي، مدينة نصر",
     city: "المدينة",
+    cityPlaceholder: "مثال: القاهرة",
     countryCode: "رمز الدولة",
     eventDate: "التاريخ المحلي للفعالية",
     timeZone: "المنطقة الزمنية IANA",
@@ -995,11 +1022,15 @@ export function PublishOfferView({
   );
 
   const [kind, setKind] = useState<"seat" | "meal">("seat");
+  const [locationMode, setLocationMode] = useState<"location" | "manual">("location");
   const [presetId, setPresetId] = useState<string>("moqattam");
   const [areaName, setAreaName] = useState("Moqattam");
   const [areaPlaceId, setAreaPlaceId] = useState<string>(AREA_PRESETS[1].placeId);
   const [city, setCity] = useState("Cairo");
   const [countryCode, setCountryCode] = useState("EG");
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState("");
+  const [locationStatus, setLocationStatus] = useState("");
   const [eventDate, setEventDate] = useState(() => todayLocal(1));
   const [timeZone, setTimeZone] = useState(defaultTz);
   const [startTime, setStartTime] = useState("18:00");
@@ -1020,8 +1051,19 @@ export function PublishOfferView({
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState("");
 
+  function buildManualPlaceId(nextArea: string, nextCity: string, nextCountry: string): string {
+    const slug = `${nextCountry}-${nextCity}-${nextArea}`
+      .toLowerCase()
+      .replace(/[^a-z0-9\u0600-\u06ff]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 120);
+    return `manual:${slug || "custom-area"}`;
+  }
+
   function applyPreset(id: string) {
     setPresetId(id);
+    setLocationError("");
+    setLocationStatus("");
     const preset = AREA_PRESETS.find((item) => item.id === id);
     if (!preset) return;
     setAreaName(language === "ar" ? preset.nameAr : preset.nameEn);
@@ -1030,16 +1072,73 @@ export function PublishOfferView({
     setCountryCode(preset.countryCode);
   }
 
+  function handleShareApproximateLocation() {
+    setLocationMode("location");
+    setLocationError("");
+    setLocationStatus("");
+
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocationError(t.locationUnsupported);
+      setLocationMode("manual");
+      return;
+    }
+
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const approxLat = Math.round(position.coords.latitude * 100) / 100;
+          const approxLng = Math.round(position.coords.longitude * 100) / 100;
+          const resolved = await resolveApproximateLocation({
+            latitude: approxLat,
+            longitude: approxLng,
+            language,
+          });
+          setPresetId("custom");
+          setAreaName(resolved.areaName);
+          setCity(resolved.city);
+          setCountryCode(resolved.countryCode);
+          setAreaPlaceId(resolved.areaPlaceId);
+          setLocationStatus(t.locationFilled(resolved.areaName, resolved.city));
+        } catch (caught) {
+          setLocationError(caught instanceof ApiError ? caught.message : t.locationUnavailable);
+        } finally {
+          setLocating(false);
+        }
+      },
+      (geoError) => {
+        setLocating(false);
+        if (geoError.code === geoError.PERMISSION_DENIED) {
+          setLocationError(t.locationPermissionDenied);
+        } else if (geoError.code === geoError.TIMEOUT) {
+          setLocationError(t.locationTimeout);
+        } else {
+          setLocationError(t.locationUnavailable);
+        }
+      },
+      {
+        enableHighAccuracy: false,
+        timeout: 12000,
+        maximumAge: 300000,
+      },
+    );
+  }
+
   async function handlePublish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
     setError("");
     try {
+      const normalizedArea = areaName.trim();
+      const normalizedCity = city.trim();
+      const normalizedCountry = countryCode.trim().toUpperCase();
+      const resolvedPlaceId =
+        areaPlaceId.trim() || buildManualPlaceId(normalizedArea, normalizedCity, normalizedCountry);
       const base = {
-        areaPlaceId: areaPlaceId.trim(),
-        areaName: areaName.trim(),
-        city: city.trim(),
-        countryCode: countryCode.trim().toUpperCase(),
+        areaPlaceId: resolvedPlaceId,
+        areaName: normalizedArea,
+        city: normalizedCity,
+        countryCode: normalizedCountry,
         eventDate,
         timeZone: timeZone.trim(),
         startTime,
@@ -1161,69 +1260,136 @@ export function PublishOfferView({
             </div>
           )}
 
-          <div className="juice-form-field">
-            <label htmlFor="pub-preset">{t.areaPreset}</label>
-            <select
-              id="pub-preset"
-              value={presetId}
-              onChange={(event) => applyPreset(event.target.value)}
-            >
-              {AREA_PRESETS.map((preset) => (
-                <option key={preset.id} value={preset.id}>
-                  {language === "ar" ? `${preset.nameAr}، ${preset.cityAr}` : `${preset.nameEn}, ${preset.cityEn}`}
-                </option>
-              ))}
-              <option value="custom">{t.customArea}</option>
-            </select>
-          </div>
+          <div className="juice-location-box">
+            <div className="juice-location-header">
+              <div>
+                <div className="juice-location-title">{t.locationSectionTitle}</div>
+                <p className="juice-location-hint">{t.locationPrivacyHint}</p>
+              </div>
+              <div className="juice-location-mode-toggle" role="group" aria-label={t.locationSectionTitle}>
+                <button
+                  type="button"
+                  className={`juice-location-mode-btn${locationMode === "location" ? " active" : ""}`}
+                  onClick={() => setLocationMode("location")}
+                >
+                  {t.locationModeShare}
+                </button>
+                <button
+                  type="button"
+                  className={`juice-location-mode-btn${locationMode === "manual" ? " active" : ""}`}
+                  onClick={() => setLocationMode("manual")}
+                >
+                  {t.locationModeManual}
+                </button>
+              </div>
+            </div>
 
-          <div className="juice-inline-fields">
+            {locationMode === "location" && (
+              <div className="juice-location-share-bar">
+                <button
+                  type="button"
+                  className="juice-btn-location"
+                  disabled={locating}
+                  onClick={handleShareApproximateLocation}
+                >
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 21s-6-5.4-6-10a6 6 0 1 1 12 0c0 4.6-6 10-6 10z" />
+                    <circle cx="12" cy="11" r="2.2" />
+                  </svg>
+                  <span>{locating ? t.locatingBtn : t.shareApproxLocationBtn}</span>
+                </button>
+              </div>
+            )}
+
+            {locationStatus && (
+              <div className="juice-location-status" role="status">
+                {locationStatus}
+              </div>
+            )}
+            {locationError && (
+              <div className="form-error" role="alert" style={{ marginBottom: 12 }}>
+                {locationError}
+              </div>
+            )}
+
+            {locationMode === "manual" && (
+              <div className="juice-form-field">
+                <label htmlFor="pub-preset">{t.areaPreset}</label>
+                <select
+                  id="pub-preset"
+                  value={presetId}
+                  onChange={(event) => applyPreset(event.target.value)}
+                >
+                  {AREA_PRESETS.map((preset) => (
+                    <option key={preset.id} value={preset.id}>
+                      {language === "ar" ? `${preset.nameAr}، ${preset.cityAr}` : `${preset.nameEn}, ${preset.cityEn}`}
+                    </option>
+                  ))}
+                  <option value="custom">{t.customArea}</option>
+                </select>
+              </div>
+            )}
+
             <div className="juice-form-field">
               <label htmlFor="pub-area">{t.areaName}</label>
               <input
                 id="pub-area"
                 type="text"
                 required
+                placeholder={t.areaPlaceholder}
                 value={areaName}
                 onChange={(event) => {
+                  const nextArea = event.target.value;
                   setPresetId("custom");
-                  setAreaName(event.target.value);
+                  setAreaName(nextArea);
+                  setAreaPlaceId(buildManualPlaceId(nextArea, city, countryCode));
                 }}
               />
             </div>
-            <div className="juice-form-field">
-              <label htmlFor="pub-place">{t.placeId}</label>
-              <input
-                id="pub-place"
-                type="text"
-                required
-                value={areaPlaceId}
-                onChange={(event) => setAreaPlaceId(event.target.value)}
-              />
-            </div>
-          </div>
 
-          <div className="juice-inline-fields">
-            <div className="juice-form-field">
-              <label htmlFor="pub-city">{t.city}</label>
-              <input
-                id="pub-city"
-                type="text"
-                required
-                value={city}
-                onChange={(event) => setCity(event.target.value)}
-              />
-            </div>
-            <div className="juice-form-field">
-              <label htmlFor="pub-country">{t.countryCode}</label>
-              <input
-                id="pub-country"
-                type="text"
-                required
-                maxLength={2}
-                value={countryCode}
-                onChange={(event) => setCountryCode(event.target.value.toUpperCase())}
-              />
+            <div className="juice-inline-fields">
+              <div className="juice-form-field" style={{ marginBottom: 0 }}>
+                <label htmlFor="pub-city">{t.city}</label>
+                <input
+                  id="pub-city"
+                  type="text"
+                  required
+                  placeholder={t.cityPlaceholder}
+                  value={city}
+                  onChange={(event) => {
+                    const nextCity = event.target.value;
+                    setPresetId("custom");
+                    setCity(nextCity);
+                    setAreaPlaceId(buildManualPlaceId(areaName, nextCity, countryCode));
+                  }}
+                />
+              </div>
+              <div className="juice-form-field" style={{ marginBottom: 0 }}>
+                <label htmlFor="pub-country">{t.countryCode}</label>
+                <input
+                  id="pub-country"
+                  type="text"
+                  required
+                  maxLength={2}
+                  value={countryCode}
+                  onChange={(event) => {
+                    const nextCountry = event.target.value.toUpperCase();
+                    setPresetId("custom");
+                    setCountryCode(nextCountry);
+                    setAreaPlaceId(buildManualPlaceId(areaName, city, nextCountry));
+                  }}
+                />
+              </div>
             </div>
           </div>
 

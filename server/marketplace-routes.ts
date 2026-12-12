@@ -14,10 +14,17 @@ import {
   updateListing,
 } from "./listing-service";
 import { BookingError, createBooking, transitionBooking } from "./booking-service";
+import { resolveApproximateLocation } from "./location-resolver";
 
 interface MarketplaceDependencies extends AccountRouteDependencies {
   pool: Pool;
 }
+
+const resolveLocationSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  language: z.enum(["en", "ar"]).default("en"),
+}).strict();
 
 const baseListingSchema = z.object({
   areaPlaceId: z.string().trim().min(1).max(200),
@@ -117,6 +124,31 @@ export function createListingsRouter(dependencies: MarketplaceDependencies) {
       const account = await accountForRequest(dependencies, request, response);
       if (!account) return;
       response.json({ listings: await getOwnerListings(dependencies.pool, account.account.id) });
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
+
+  router.post("/resolve-location", async (request, response) => {
+    try {
+      const account = await accountForRequest(dependencies, request, response);
+      if (!account) return;
+      const parsed = resolveLocationSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return sendValidationError(response, "Provide valid approximate coordinates.");
+      }
+      const resolved = await resolveApproximateLocation(
+        parsed.data.latitude,
+        parsed.data.longitude,
+        parsed.data.language,
+      );
+      if (!resolved) {
+        return response.status(502).json({
+          code: "location_lookup_failed",
+          error: "We could not determine your neighborhood automatically. Please enter it manually.",
+        });
+      }
+      response.json(resolved);
     } catch (error) {
       sendMarketplaceError(error, response);
     }

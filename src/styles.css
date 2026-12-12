@@ -1216,6 +1216,89 @@ html[dir="rtl"] .intro-screen.is-docking .intro-stage {
   grid-template-columns: 1.1fr 0.9fr;
   gap: 24px;
 }
+.juice-location-box {
+  padding: 18px;
+  margin-bottom: 18px;
+  border-radius: 18px;
+  border: 1.5px solid var(--border-soft);
+  background: linear-gradient(180deg, #fffefa 0%, var(--bg-sidebar) 100%);
+}
+.juice-location-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.juice-location-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+.juice-location-hint {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+.juice-location-mode-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-soft);
+  gap: 2px;
+}
+.juice-location-mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.juice-location-mode-btn.active {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  box-shadow: 0 2px 6px rgba(64, 58, 46, 0.08);
+}
+.juice-location-share-bar {
+  margin-bottom: 14px;
+}
+.juice-btn-location {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 16px;
+  border-radius: 14px;
+  border: 1.5px solid var(--forest);
+  background: rgba(29, 92, 68, 0.07);
+  color: var(--forest);
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 150ms ease, transform 120ms ease, border-color 150ms ease;
+}
+.juice-btn-location:hover:not(:disabled) {
+  background: rgba(29, 92, 68, 0.13);
+}
+.juice-btn-location:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.juice-location-status {
+  margin-bottom: 14px;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: rgba(29, 92, 68, 0.08);
+  border: 1px solid rgba(29, 92, 68, 0.22);
+  color: var(--forest);
+  font-size: 13px;
+  font-weight: 500;
+}
 .juice-form-field {
   display: flex;
   flex-direction: column;
