@@ -6,6 +6,9 @@ import type {
   AccountSnapshot,
   MarketplaceBooking,
   MarketplaceListing,
+  NotificationEventType,
+  NotificationItem,
+  ReservationChatSummary,
 } from "../lib/account";
 import {
   ApiError,
@@ -15,6 +18,10 @@ import {
   getListings,
   getMyBookings,
   getMyListings,
+  getNotifications,
+  getReservationChats,
+  markAllRequestNotificationsRead,
+  markNotificationRead,
 } from "../lib/api";
 import sunAnimation from "../assets/sun-appears-then-sets.json";
 import {
@@ -24,6 +31,7 @@ import {
   OfferRequestDrawer,
   PublishOfferView,
 } from "./MarketplaceViews";
+import { MessagesView } from "./MessagesView";
 import { SharedOffersMap } from "./PublicOffersPage";
 import { OfferAreaPicker } from "./OfferAreaPicker";
 import { resolveApproximateListingCenter } from "./googleMaps";
@@ -116,6 +124,27 @@ const i18n = {
     lang_aria: "Switch language to Arabic",
     logo_alt: "Sufra سُفرة",
     quick_publish: "Publish offer",
+    notifications_title: "Alerts",
+    notifications_empty: "No alerts yet.",
+    notifications_mark_read: "Mark request alerts read",
+    notifications_requests_badge: "Requests",
+    notifications_messages_badge: "Messages",
+    notification_labels: {
+      booking_requested: "New booking request",
+      booking_counteroffered: "New counteroffer on your request",
+      counteroffer_accepted: "Counteroffer accepted — booking confirmed",
+      counteroffer_declined: "Counteroffer declined",
+      booking_approved: "Booking approved — private chat is open",
+      booking_declined: "Booking request declined",
+      booking_withdrawn: "Booking request withdrawn",
+      booking_expired: "Booking request expired",
+      booking_cancelled: "Booking was cancelled",
+      booking_cancelled_account_stop: "Booking cancelled due to account pause",
+      chat_message: "New private message",
+      location_shared: "Exact location shared in chat",
+      location_corrected: "Shared location updated in chat",
+      rating_available: "Ratings are now available for your booking",
+    } as Record<NotificationEventType, string>,
   },
   ar: {
     nav_explore: "العروض",
@@ -178,6 +207,27 @@ const i18n = {
     lang_aria: "Switch language to English",
     logo_alt: "Sufra سُفرة",
     quick_publish: "نشر عرض",
+    notifications_title: "التنبيهات",
+    notifications_empty: "لا توجد تنبيهات بعد.",
+    notifications_mark_read: "تحديد تنبيهات الطلبات كمقروءة",
+    notifications_requests_badge: "الطلبات",
+    notifications_messages_badge: "الرسائل",
+    notification_labels: {
+      booking_requested: "طلب حجز جديد",
+      booking_counteroffered: "عرض بديل جديد لطلبك",
+      counteroffer_accepted: "تم قبول العرض البديل — تأكد الحجز",
+      counteroffer_declined: "تم رفض العرض البديل",
+      booking_approved: "تم تأكيد الحجز — المحادثة الخاصة مفتوحة",
+      booking_declined: "تم رفض طلب الحجز",
+      booking_withdrawn: "تم سحب طلب الحجز",
+      booking_expired: "انتهت صلاحية طلب الحجز",
+      booking_cancelled: "تم إلغاء الحجز",
+      booking_cancelled_account_stop: "تم إلغاء الحجز بسبب إيقاف حساب",
+      chat_message: "رسالة خاصة جديدة",
+      location_shared: "تمت مشاركة الموقع الدقيق في المحادثة",
+      location_corrected: "تم تحديث الموقع المشترك في المحادثة",
+      rating_available: "التقييم متاح الآن لحجزك",
+    } as Record<NotificationEventType, string>,
   },
 } as const;
 
@@ -207,6 +257,14 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
   const [myListings, setMyListings] = useState<MarketplaceListing[]>([]);
   const [myBookings, setMyBookings] = useState<MarketplaceBooking[]>([]);
   const [hostInbox, setHostInbox] = useState<MarketplaceBooking[]>([]);
+  const [chats, setChats] = useState<ReservationChatSummary[]>([]);
+  const [selectedChatId, setSelectedChatId] = useState<string | null>(() => {
+    return new URLSearchParams(window.location.search).get("chat");
+  });
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [unreadRequestsCount, setUnreadRequestsCount] = useState(0);
+  const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   const [areaQuery, setAreaQuery] = useState("");
   const [selectedArea, setSelectedArea] = useState<DiscoveryArea | null>(null);
@@ -228,6 +286,17 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
     toastTimerRef.current = window.setTimeout(() => setToast(""), 2800);
   }, []);
 
+  const refreshChatsAndNotifications = useCallback(async () => {
+    const [chatList, notifSnap] = await Promise.all([
+      getReservationChats(),
+      getNotifications(),
+    ]);
+    setChats(chatList.chats);
+    setNotifications(notifSnap.notifications);
+    setUnreadRequestsCount(notifSnap.unreadRequestsCount);
+    setUnreadMessagesCount(notifSnap.unreadMessagesCount);
+  }, []);
+
   const refreshMarketplace = useCallback(async () => {
     const [allOffers, ownedOffers, guestBookings, incomingInbox] = await Promise.all([
       getListings(),
@@ -239,7 +308,8 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
     setMyListings(ownedOffers.listings);
     setMyBookings(guestBookings.bookings);
     setHostInbox(incomingInbox.bookings);
-  }, []);
+    await refreshChatsAndNotifications();
+  }, [refreshChatsAndNotifications]);
 
   const loadData = useCallback(() => {
     setLoading(true);
@@ -267,6 +337,30 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
     loadData();
   }, [loadData]);
 
+  // 5-second visible polling + immediate refresh on focus/visibilitychange
+  useEffect(() => {
+    if (!snapshot || snapshot.state === "unverified") return;
+    const tick = () => {
+      if (document.visibilityState === "visible") {
+        void refreshChatsAndNotifications().catch(() => undefined);
+      }
+    };
+    const interval = window.setInterval(tick, 5_000);
+    const onFocus = () => void refreshChatsAndNotifications().catch(() => undefined);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void refreshChatsAndNotifications().catch(() => undefined);
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [snapshot, refreshChatsAndNotifications]);
+
   useEffect(() => {
     return () => {
       if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -288,6 +382,7 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setDrawerListing(null);
+        setNotifOpen(false);
       }
     };
     document.addEventListener("keydown", handleKeyDown);
@@ -295,6 +390,34 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, []);
+
+  const openChatById = useCallback(
+    (chatId: string) => {
+      setSelectedChatId(chatId);
+      setNotifOpen(false);
+      navigate(`/messages?chat=${encodeURIComponent(chatId)}`);
+    },
+    [navigate],
+  );
+
+  const handleNotificationClick = useCallback(
+    async (item: NotificationItem) => {
+      setNotifOpen(false);
+      if (!item.readAt) {
+        void markNotificationRead(item.id)
+          .then(() => refreshChatsAndNotifications())
+          .catch(() => undefined);
+      }
+      if (item.destination === "chat" && item.chatId) {
+        openChatById(item.chatId);
+      } else if (item.destination === "inbox") {
+        navigate("/host-inbox");
+      } else {
+        navigate("/bookings");
+      }
+    },
+    [navigate, openChatById, refreshChatsAndNotifications],
+  );
 
   useEffect(() => {
     if (!selectedArea || !includeNearby) {
@@ -588,6 +711,11 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
                 </svg>
                 <span>{t.nav_chat}</span>
               </span>
+              {unreadMessagesCount > 0 && (
+                <span className="juice-nav-badge" data-testid="unread-messages-badge">
+                  {unreadMessagesCount}
+                </span>
+              )}
             </button>
 
             <button
@@ -672,20 +800,27 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
 
         {/* Mobile Navigation Strip */}
         <nav className="juice-mobile-nav" aria-label="Mobile navigation">
-          {(["explore", "bookings", "inbox", "publish"] as const).map((view) => (
+          {(["explore", "bookings", "inbox", "chat", "publish"] as const).map((view) => (
             <button
               key={view}
               type="button"
               className={`juice-mobile-tab${activeView === view ? " active" : ""}`}
               onClick={() => goToView(view)}
             >
-              {view === "explore"
-                ? t.nav_explore
-                : view === "bookings"
-                  ? t.nav_bookings
-                  : view === "inbox"
-                    ? t.nav_inbox
-                    : t.nav_publish}
+              <span>
+                {view === "explore"
+                  ? t.nav_explore
+                  : view === "bookings"
+                    ? t.nav_bookings
+                    : view === "inbox"
+                      ? t.nav_inbox
+                      : view === "chat"
+                        ? t.nav_chat
+                        : t.nav_publish}
+              </span>
+              {view === "chat" && unreadMessagesCount > 0 && (
+                <span className="juice-nav-badge">{unreadMessagesCount}</span>
+              )}
             </button>
           ))}
         </nav>
@@ -742,6 +877,87 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
                 <span>{t.quick_publish}</span>
               </button>
             )}
+
+            <div className="juice-notif-wrap">
+              <button
+                type="button"
+                className="juice-notif-btn"
+                aria-label={t.notifications_title}
+                aria-expanded={notifOpen}
+                data-testid="notifications-toggle"
+                onClick={() => setNotifOpen((prev) => !prev)}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                  <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+                </svg>
+                {unreadRequestsCount > 0 && (
+                  <span className="juice-notif-dot" data-testid="unread-requests-badge">
+                    {unreadRequestsCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="juice-notif-popover" role="region" aria-label={t.notifications_title} data-testid="notifications-popover">
+                  <div className="juice-notif-header">
+                    <strong>{t.notifications_title}</strong>
+                    <div className="juice-notif-counts">
+                      <span className="juice-status-pill juice-status-pending">
+                        {t.notifications_requests_badge}: {unreadRequestsCount}
+                      </span>
+                      <span className="juice-status-pill juice-status-confirmed">
+                        {t.notifications_messages_badge}: {unreadMessagesCount}
+                      </span>
+                    </div>
+                  </div>
+                  {unreadRequestsCount > 0 && (
+                    <button
+                      type="button"
+                      className="juice-notif-mark-all"
+                      onClick={() => {
+                        void markAllRequestNotificationsRead()
+                          .then(() => refreshChatsAndNotifications())
+                          .catch(() => undefined);
+                      }}
+                    >
+                      {t.notifications_mark_read}
+                    </button>
+                  )}
+                  <div className="juice-notif-list">
+                    {notifications.length === 0 ? (
+                      <p className="juice-notif-empty">{t.notifications_empty}</p>
+                    ) : (
+                      notifications.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`juice-notif-item${item.readAt ? "" : " is-unread"}`}
+                          onClick={() => void handleNotificationClick(item)}
+                        >
+                          <div className="juice-notif-item-title">
+                            {t.notification_labels[item.eventType]}
+                          </div>
+                          <div className="juice-notif-item-meta">
+                            {item.actorPublicCode && (
+                              <span className="code-ltr">{item.actorPublicCode}</span>
+                            )}
+                            <span>
+                              {new Intl.DateTimeFormat(language === "ar" ? "ar-EG" : "en-US", {
+                                month: "short",
+                                day: "numeric",
+                                hour: "numeric",
+                                minute: "2-digit",
+                              }).format(new Date(item.createdAt))}
+                            </span>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
@@ -949,6 +1165,7 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
               bookings={myBookings}
               language={language}
               onBrowseOffers={() => goToView("explore")}
+              onOpenChat={openChatById}
               onRefresh={refreshMarketplace}
               onToast={showToast}
             />
@@ -959,6 +1176,7 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
               inbox={hostInbox}
               language={language}
               onGoPublish={() => goToView("publish")}
+              onOpenChat={openChatById}
               onRefresh={refreshMarketplace}
               onToast={showToast}
             />
@@ -975,16 +1193,15 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
           )}
 
           {activeView === "chat" && (
-            <section className="juice-view" aria-labelledby="chat-heading">
-              <div className="juice-page-header">
-                <h1 className="juice-page-title" id="chat-heading">
-                  {t.chat_title}
-                </h1>
-              </div>
-              <div className="juice-empty-state">
-                <p>{t.chat_preview_note}</p>
-              </div>
-            </section>
+            <MessagesView
+              chats={chats}
+              selectedChatId={selectedChatId}
+              onSelectChat={setSelectedChatId}
+              language={language}
+              onBrowseOffers={() => goToView("explore")}
+              onRefreshChatsAndNotifications={refreshChatsAndNotifications}
+              onToast={showToast}
+            />
           )}
 
           {activeView === "review" && (

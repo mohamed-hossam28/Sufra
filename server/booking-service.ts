@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { ListingError } from "./listing-service";
+import { ensureReservationChatInTx, insertNotificationInTx } from "./chat-service";
 
 export type BookingAction =
   | "accept"
@@ -30,6 +31,7 @@ export interface RequestBookingInput {
 
 interface LockedAccount {
   id: string;
+  public_code: string;
   account_status: string;
   gender: string | null;
   profile_status: string | null;
@@ -84,7 +86,7 @@ async function inTransaction<T>(
 
 async function lockAccount(client: PoolClient, accountId: string): Promise<LockedAccount> {
   const result = await client.query<LockedAccount>(
-    `select id, account_status, gender, profile_status, adult_confirmed_at
+    `select id, public_code, account_status, gender, profile_status, adult_confirmed_at
      from accounts where id = $1 for update`,
     [accountId],
   );
@@ -109,7 +111,7 @@ function assertEligible(account: LockedAccount): void {
 async function lockAccountsInOrder(client: PoolClient, ids: string[]): Promise<LockedAccount[]> {
   const sortedIds = [...new Set(ids)].sort();
   const result = await client.query<LockedAccount>(
-    `select id, account_status, gender, profile_status, adult_confirmed_at
+    `select id, public_code, account_status, gender, profile_status, adult_confirmed_at
      from accounts where id = any($1::uuid[]) order by id for update`,
     [sortedIds],
   );
@@ -285,6 +287,14 @@ export async function createBooking(
     );
     const booking = inserted.rows[0];
     if (!booking) throw new Error("Booking insert returned no row.");
+    await insertNotificationInTx(client, {
+      recipientAccountId: listing.owner_account_id,
+      eventKey: `booking_requested:${booking.id}`,
+      category: "request",
+      eventType: "booking_requested",
+      bookingId: booking.id,
+      actorPublicCode: requester.public_code,
+    });
     return {
       id: booking.id,
       status: booking.status,
@@ -335,6 +345,8 @@ export async function transitionBooking(
     const booking = bookingResult.rows[0];
     if (!booking) throw new BookingError("Booking not found.", 404, "booking_not_found");
     const isHost = actorAccountId === listing.owner_account_id;
+    const hostAccount = accounts.find((account) => account.id === listing.owner_account_id);
+    const requesterAccount = accounts.find((account) => account.id === booking.requester_account_id);
     const now = new Date();
     if (
       ["pending", "counteroffered"].includes(booking.status) &&
@@ -345,6 +357,22 @@ export async function transitionBooking(
          where id = $1`,
         [bookingId],
       );
+      await insertNotificationInTx(client, {
+        recipientAccountId: booking.requester_account_id,
+        eventKey: `booking_expired:${bookingId}`,
+        category: "request",
+        eventType: "booking_expired",
+        bookingId,
+        actorPublicCode: hostAccount?.public_code ?? null,
+      });
+      await insertNotificationInTx(client, {
+        recipientAccountId: listing.owner_account_id,
+        eventKey: `booking_expired:${bookingId}`,
+        category: "request",
+        eventType: "booking_expired",
+        bookingId,
+        actorPublicCode: requesterAccount?.public_code ?? null,
+      });
       return { id: bookingId, status: "expired", heldQuantity: 0 };
     }
 
@@ -367,6 +395,14 @@ export async function transitionBooking(
         [bookingId, counterofferQuantity],
       );
       void updated;
+      await insertNotificationInTx(client, {
+        recipientAccountId: booking.requester_account_id,
+        eventKey: `booking_counteroffered:${bookingId}`,
+        category: "request",
+        eventType: "booking_counteroffered",
+        bookingId,
+        actorPublicCode: actor.public_code,
+      });
       return { id: bookingId, status: "counteroffered", heldQuantity: counterofferQuantity };
     }
 
@@ -382,6 +418,11 @@ export async function transitionBooking(
          where id = $1`,
         [bookingId],
       );
+      const chatId = await ensureReservationChatInTx(client, {
+        bookingId,
+        hostAccountId: listing.owner_account_id,
+        guestAccountId: booking.requester_account_id,
+      });
       await client.query(
         `insert into booking_events (booking_id, event_type, actor_account_id, payload)
          values ($1, 'booking_confirmed', $2,
@@ -389,7 +430,8 @@ export async function transitionBooking(
                    'listing_id', $3::text,
                    'requester_account_id', $4::text,
                    'owner_account_id', $5::text,
-                   'quantity', $6::integer
+                   'quantity', $6::integer,
+                   'chat_id', $7::text
                  ))
          on conflict (booking_id, event_type) do nothing`,
         [
@@ -399,8 +441,19 @@ export async function transitionBooking(
           booking.requester_account_id,
           listing.owner_account_id,
           booking.held_quantity,
+          chatId,
         ],
       );
+      await insertNotificationInTx(client, {
+        recipientAccountId:
+          action === "accept" ? booking.requester_account_id : listing.owner_account_id,
+        eventKey: `booking_confirmed:${bookingId}`,
+        category: "request",
+        eventType: action === "accept" ? "booking_approved" : "counteroffer_accepted",
+        bookingId,
+        chatId,
+        actorPublicCode: actor.public_code,
+      });
       return {
         id: bookingId,
         status: "confirmed",
@@ -422,6 +475,15 @@ export async function transitionBooking(
          where id = $1`,
         [bookingId],
       );
+      await insertNotificationInTx(client, {
+        recipientAccountId:
+          action === "decline" ? booking.requester_account_id : listing.owner_account_id,
+        eventKey: `booking_declined:${bookingId}`,
+        category: "request",
+        eventType: action === "decline" ? "booking_declined" : "counteroffer_declined",
+        bookingId,
+        actorPublicCode: actor.public_code,
+      });
       return { id: bookingId, status: "declined", heldQuantity: 0 };
     }
 
@@ -435,6 +497,14 @@ export async function transitionBooking(
          where id = $1`,
         [bookingId],
       );
+      await insertNotificationInTx(client, {
+        recipientAccountId: listing.owner_account_id,
+        eventKey: `booking_withdrawn:${bookingId}`,
+        category: "request",
+        eventType: "booking_withdrawn",
+        bookingId,
+        actorPublicCode: actor.public_code,
+      });
       return { id: bookingId, status: "withdrawn", heldQuantity: 0 };
     }
 
@@ -460,6 +530,19 @@ export async function transitionBooking(
          on conflict (booking_id, event_type) do nothing`,
         [bookingId, actorAccountId, lateCancelled],
       );
+      const chatRes = await client.query<{ id: string }>(
+        `select id from reservation_chats where booking_id = $1`,
+        [bookingId],
+      );
+      await insertNotificationInTx(client, {
+        recipientAccountId: isHost ? booking.requester_account_id : listing.owner_account_id,
+        eventKey: `booking_cancelled:${bookingId}`,
+        category: "request",
+        eventType: "booking_cancelled",
+        bookingId,
+        chatId: chatRes.rows[0]?.id ?? null,
+        actorPublicCode: actor.public_code,
+      });
       return { id: bookingId, status: "cancelled", heldQuantity: 0, lateCancelled };
     }
 

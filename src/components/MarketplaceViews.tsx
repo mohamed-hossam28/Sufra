@@ -111,6 +111,7 @@ const copy = {
     acceptCounter: "Accept counteroffer",
     declineCounter: "Decline counteroffer",
     cancelBooking: "Cancel booking",
+    openChat: "Open private chat",
     status: {
       pending: "Pending",
       counteroffered: "Counteroffer",
@@ -251,6 +252,7 @@ const copy = {
     acceptCounter: "قبول العرض البديل",
     declineCounter: "رفض العرض البديل",
     cancelBooking: "إلغاء الحجز",
+    openChat: "فتح المحادثة الخاصة",
     status: {
       pending: "قيد الانتظار",
       counteroffered: "عرض بديل",
@@ -745,12 +747,14 @@ export function MyBookingsView({
   bookings,
   language,
   onBrowseOffers,
+  onOpenChat,
   onRefresh,
   onToast,
 }: {
   bookings: MarketplaceBooking[];
   language: Language;
   onBrowseOffers: () => void;
+  onOpenChat: (chatId: string) => void;
   onRefresh: () => Promise<void>;
   onToast: (message: string) => void;
 }) {
@@ -880,6 +884,15 @@ export function MyBookingsView({
                         {t.withdraw}
                       </button>
                     )}
+                    {booking.chat_id && (
+                      <button
+                        type="button"
+                        className="juice-btn-sm juice-btn-sm-forest"
+                        onClick={() => onOpenChat(booking.chat_id as string)}
+                      >
+                        {t.openChat}
+                      </button>
+                    )}
                     {canCancel && (
                       <button
                         type="button"
@@ -905,12 +918,14 @@ export function HostInboxView({
   inbox,
   language,
   onGoPublish,
+  onOpenChat,
   onRefresh,
   onToast,
 }: {
   inbox: MarketplaceBooking[];
   language: Language;
   onGoPublish: () => void;
+  onOpenChat: (chatId: string) => void;
   onRefresh: () => Promise<void>;
   onToast: (message: string) => void;
 }) {
@@ -1067,6 +1082,15 @@ export function HostInboxView({
                         onClick={() => runHostAction(booking.id, "decline")}
                       >
                         {t.decline}
+                      </button>
+                    )}
+                    {booking.chat_id && (
+                      <button
+                        type="button"
+                        className="juice-btn-sm juice-btn-sm-forest"
+                        onClick={() => onOpenChat(booking.chat_id as string)}
+                      >
+                        {t.openChat}
                       </button>
                     )}
                     {canCancel && (

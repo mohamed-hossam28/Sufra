@@ -564,8 +564,11 @@ export async function getRequesterBookings(
             b.counteroffer_quantity, b.group_adults, b.group_children, b.request_note,
             b.requested_at, b.expires_at, b.cutoff_at, b.start_at, b.rating_eligible_at,
             b.late_cancelled, l.id as listing_id, l.type, l.status as listing_status,
-            l.area_name, l.city, l.country_code, l.event_date, l.time_zone
-     from bookings b join listing_registry l on l.id = b.listing_id
+            l.area_name, l.city, l.country_code, l.event_date, l.time_zone,
+            c.id as chat_id
+     from bookings b
+     join listing_registry l on l.id = b.listing_id
+     left join reservation_chats c on c.booking_id = b.id
      where b.requester_account_id = $1
      order by b.requested_at desc`,
     [requesterAccountId],
@@ -593,10 +596,12 @@ export async function getHostInbox(
             requester.public_code as requester_public_code,
             requester.gender as requester_gender,
             requester.profile_status as requester_profile_status,
-            null::numeric as requester_score, 0::integer as requester_review_count
+            null::numeric as requester_score, 0::integer as requester_review_count,
+            c.id as chat_id
      from bookings b
      join listing_registry l on l.id = b.listing_id
      join accounts requester on requester.id = b.requester_account_id
+     left join reservation_chats c on c.booking_id = b.id
      where l.owner_account_id = $1
      order by b.requested_at desc`,
     [ownerAccountId],

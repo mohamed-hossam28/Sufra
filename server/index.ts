@@ -11,6 +11,8 @@ import {
   getClerkProxyHost,
 } from "./middlewares/clerkProxyMiddleware";
 import { createAccountRouter, getClerkIdentity } from "./account-routes";
+import { createChatsRouter, createNotificationsRouter } from "./chat-routes";
+import { processTimedEvents } from "./chat-service";
 import { pool } from "./db";
 import { createBookingsRouter, createListingsRouter } from "./marketplace-routes";
 
@@ -51,6 +53,8 @@ const accountDependencies = {
 app.use("/api/account", createAccountRouter(accountDependencies));
 app.use("/api/listings", createListingsRouter(accountDependencies));
 app.use("/api/bookings", createBookingsRouter(accountDependencies));
+app.use("/api/chats", createChatsRouter(accountDependencies));
+app.use("/api/notifications", createNotificationsRouter(accountDependencies));
 
 app.use("/api", (_request, response) => {
   response.status(404).json({ code: "not_found", error: "API route not found." });
@@ -99,8 +103,18 @@ httpServer.listen(port, "0.0.0.0", () => {
   console.log(`Sufra listening on port ${port}`);
 });
 
+void processTimedEvents(pool).catch((error) => {
+  console.error("Initial timed event sweep failed", error instanceof Error ? error.message : "unknown error");
+});
+const timedEventInterval = setInterval(() => {
+  void processTimedEvents(pool).catch((error) => {
+    console.error("Timed event sweep failed", error instanceof Error ? error.message : "unknown error");
+  });
+}, 30_000);
+
 for (const signal of ["SIGTERM", "SIGINT"] as const) {
   process.on(signal, () => {
+    clearInterval(timedEventInterval);
     httpServer.close(() => {
       void pool.end().finally(() => process.exit(0));
     });
