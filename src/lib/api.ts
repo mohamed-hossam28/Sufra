@@ -42,6 +42,35 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
+export interface HealthResponse {
+  status: "ok";
+  service: string;
+  database?: "connected" | "unavailable";
+}
+
+export async function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
+  const response = await fetch("/api/health", {
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+    signal,
+  });
+
+  if (!response.ok) {
+    throw new ApiError("Health check failed.", response.status, "health_unavailable");
+  }
+
+  const body = (await response.json()) as Partial<HealthResponse>;
+  if (body.status !== "ok") {
+    throw new ApiError("Health check returned an invalid response.", response.status, "health_invalid");
+  }
+
+  return {
+    status: "ok",
+    service: body.service ?? "sufra",
+    database: body.database,
+  };
+}
+
 export function getAccount(): Promise<AccountSnapshot> {
   return request<AccountSnapshot>("/api/account/me");
 }

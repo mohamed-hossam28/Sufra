@@ -11,7 +11,7 @@ interface StoredReturnTo {
 export function safeReturnTo(
   candidate: string | null | undefined,
   origin: string,
-  fallback = "/account",
+  fallback = "/overview",
 ): string {
   if (
     !candidate ||
@@ -58,7 +58,7 @@ export function getReturnTo(
   }
 
   const storedValue = storage.getItem(PENDING_RETURN_TO_KEY);
-  if (!storedValue) return "/account";
+  if (!storedValue) return "/overview";
 
   try {
     const stored = JSON.parse(storedValue) as Partial<StoredReturnTo>;
@@ -69,13 +69,13 @@ export function getReturnTo(
       now - stored.savedAt > PENDING_RETURN_TO_TTL_MS
     ) {
       storage.removeItem(PENDING_RETURN_TO_KEY);
-      return "/account";
+      return "/overview";
     }
 
     return safeReturnTo(stored.path, origin);
   } catch {
     storage.removeItem(PENDING_RETURN_TO_KEY);
-    return "/account";
+    return "/overview";
   }
 }
 
@@ -94,7 +94,7 @@ export function resolveAuthDestination(
   }
 
   if (isAuthRoot) {
-    return { destination: "/account", shouldRemember: true };
+    return { destination: "/overview", shouldRemember: true };
   }
 
   return {
@@ -115,7 +115,7 @@ export function resolvePasswordSetupDestination(
   now = Date.now(),
 ): { destination: string; shouldRemember: boolean } {
   const requested = candidate ? safeReturnTo(candidate, origin) : null;
-  const destination = !requested || requested === "/account"
+  const destination = !requested || requested === "/overview" || requested === "/account"
     ? "/account/security"
     : requested;
   return resolveAuthDestination(
@@ -135,12 +135,12 @@ export function resolvePasswordSetupReturn(
   const path = destination.split(/[?#]/, 1)[0];
   const pendingPath = pendingDestination?.split(/[?#]/, 1)[0];
   const setupIsPending = pendingPath === "/account/security";
-  const resolved = !passwordEnabled && setupIsPending && path === "/account" && pendingDestination
+  const resolved = !passwordEnabled && setupIsPending && (path === "/overview" || path === "/account") && pendingDestination
     ? pendingDestination
     : destination;
   const resolvedPath = resolved.split(/[?#]/, 1)[0];
   return resolvedPath === "/account/security" && passwordEnabled
-    ? "/account"
+    ? "/overview"
     : resolved;
 }
 
@@ -148,7 +148,7 @@ export function resolveSignUpDestination(): {
   destination: string;
   shouldRemember: boolean;
 } {
-  return { destination: "/account", shouldRemember: true };
+  return { destination: "/overview", shouldRemember: true };
 }
 
 export function clearReturnTo(storage: ReturnToStorage): void {

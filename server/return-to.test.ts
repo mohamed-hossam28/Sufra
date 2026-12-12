@@ -66,8 +66,8 @@ test("extracts detailed Clerk error messages before falling back", () => {
 
 test("accepts same-origin return paths and rejects external destinations", () => {
   assert.equal(safeReturnTo("/account/security?tab=password#methods", origin), "/account/security?tab=password#methods");
-  assert.equal(safeReturnTo("https://attacker.example/path", origin), "/account");
-  assert.equal(safeReturnTo("//attacker.example/path", origin), "/account");
+  assert.equal(safeReturnTo("https://attacker.example/path", origin), "/overview");
+  assert.equal(safeReturnTo("//attacker.example/path", origin), "/overview");
 });
 
 test("restores a pending local destination after the query string is lost", () => {
@@ -102,16 +102,16 @@ test("a new auth flow without a return path replaces stale intent with the defau
   rememberReturnTo(storage, "/account/security", origin, 100);
 
   const resolved = resolveAuthDestination(null, true, storage, origin, 200);
-  assert.deepEqual(resolved, { destination: "/account", shouldRemember: true });
+  assert.deepEqual(resolved, { destination: "/overview", shouldRemember: true });
   if (resolved.shouldRemember) {
     rememberReturnTo(storage, resolved.destination, origin, 200);
   }
-  assert.equal(getReturnTo(null, storage, origin, 201), "/account");
+  assert.equal(getReturnTo(null, storage, origin, 201), "/overview");
 });
 
-test("sign-up returns to the account overview regardless of its incoming return path", () => {
+test("sign-up returns to the overview page regardless of its incoming return path", () => {
   assert.deepEqual(resolveSignUpDestination(), {
-    destination: "/account",
+    destination: "/overview",
     shouldRemember: true,
   });
 });
@@ -124,6 +124,10 @@ test("email verification and password recovery return passwordless users to secu
     destination: "/account/security",
     shouldRemember: true,
   });
+  assert.equal(
+    resolvePasswordSetupDestination("/overview", storage, origin, 100).destination,
+    "/account/security",
+  );
   assert.equal(
     resolvePasswordSetupDestination("/account", storage, origin, 100).destination,
     "/account/security",
@@ -142,15 +146,15 @@ test("email verification and password recovery return passwordless users to secu
   );
   assert.equal(
     resolvePasswordSetupReturn("/account/security", true),
-    "/account",
+    "/overview",
   );
   assert.equal(
-    resolvePasswordSetupReturn("/account", false, "/account/security"),
+    resolvePasswordSetupReturn("/overview", false, "/account/security"),
     "/account/security",
   );
   assert.equal(
-    resolvePasswordSetupReturn("/account", true, "/account/security"),
-    "/account",
+    resolvePasswordSetupReturn("/overview", true, "/account/security"),
+    "/overview",
   );
   assert.equal(resolvePasswordSetupReturn("/profile", false), "/profile");
 });
@@ -159,14 +163,14 @@ test("uses an explicit safe return path instead of a stored destination", () => 
   const storage = new MemoryStorage();
   rememberReturnTo(storage, "/account/security", origin, 100);
 
-  assert.equal(getReturnTo("https://attacker.example", storage, origin, 200), "/account");
+  assert.equal(getReturnTo("https://attacker.example", storage, origin, 200), "/overview");
 });
 
 test("expires and clears stale pending destinations", () => {
   const storage = new MemoryStorage();
   rememberReturnTo(storage, "/account/security", origin, 100);
 
-  assert.equal(getReturnTo(null, storage, origin, 3_600_101), "/account");
+  assert.equal(getReturnTo(null, storage, origin, 3_600_101), "/overview");
   clearReturnTo(storage);
   assert.equal(storage.getItem("sufra.pendingReturnTo"), null);
 });
