@@ -803,6 +803,13 @@ function ClerkProviderWithRoutes({
     routerPush={(to) => setLocation(stripBase(to))}
     routerReplace={(to) => setLocation(stripBase(to), { replace: true })}
   >
+    {import.meta.env.PROD && (
+      <aside className="synthetic-preview-banner" role="note" dir={language === "ar" ? "rtl" : "ltr"}>
+        {language === "ar"
+          ? "نسخة عامة للعرض فقط: التصفح متاح، وإنشاء العروض والحجوزات والمحادثات الخاصة متوقف. استخدم معاينة التطوير على Replit للتجربة التفاعلية."
+          : "Public demo is read-only: browsing is available, but user-created offers, bookings, and private chats are disabled. Use the Replit development preview for interactive testing."}
+      </aside>
+    )}
     <PasswordSetupGate>
     <Switch>
       <Route path="/">

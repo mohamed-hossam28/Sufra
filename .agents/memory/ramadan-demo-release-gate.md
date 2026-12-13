@@ -7,4 +7,4 @@ For the Sufra Ramadan demo, implement the published totals and release verificat
 
 **Why:** The user approved issue #19 and explicitly deferred issue #18.
 
-**How to apply:** Keep ratings, reports, and enforcement checks open until that feature is implemented. Keep booking and chat in the synthetic-data preview until a working report path and an assigned reviewer exist. Do not claim published release checks passed before verifying them on the published app.
+**How to apply:** Keep ratings, reports, and enforcement checks open until that feature is implemented. In production, keep public data read-only and block user-created offers, booking actions, and private chat messages or locations; the development preview stays interactive for synthetic tests. Re-enable production writes only after the report path and reviewer are ready. Do not claim published release checks passed before verifying them on the published app.

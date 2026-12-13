@@ -29,6 +29,7 @@ Synthetic accounts do not correspond to Clerk users or real email addresses. Rer
 - PostgreSQL integration tests cover last-place concurrency, booking deadlines, privacy, idempotent retries, and timed-event processing through a fresh database pool.
 - Dashboard summary rendering tests cover English LTR and Arabic RTL loading, retryable-error, scoped-total, and partial nearby-area warning states.
 - A full-page screenshot records the synthetic public Rahman table and its volunteer role. It does not show the authenticated dashboard.
+- A local production-mode smoke test showed the read-only notice, rejected offer creation, booking transitions, and chat messages with HTTP 503, and kept the health endpoint available. This used the development database; it is not a published-app test.
 
 ![Synthetic Cairo Rahman table and volunteer role](sufra-ramadan-table-walkthrough.jpg)
 
@@ -43,7 +44,11 @@ Synthetic accounts do not correspond to Clerk users or real email addresses. Rer
 
 The deployment service currently reports that this project has no active deployment. No production rollback has been performed, and there is no production URL to record.
 
-There is no flow-specific production kill switch. If a blocking check fails before publication, keep the app unpublished and keep real-user booking and chat out of scope. If the app is published before those gates pass, use the full-deployment shutdown as the immediate stop:
+The next publish is configured for Autoscale with `npm run build` and `npm run start`.
+
+In production mode, a visible notice explains that the demo is read-only. The server blocks writes that create or change offers, bookings, and private chat messages or locations. Browsing, map-location lookups, and reading existing data remain available. The development preview keeps interactive flows enabled for synthetic testing. Re-enabling production writes requires a code change after the reporting and reviewer gates are satisfied.
+
+If a blocking check fails before publication, keep the app unpublished and keep real-user booking and chat out of scope. If the app is published before those gates pass, use the full-deployment shutdown as the immediate stop:
 
 1. Open **Publishing**, choose **Shut down deployment**, and confirm. This stops the live deployment and deployment charges without deleting project files, code, or the database. Custom domain connections are removed and must be re-added if the project is published again.
 2. Fix the blocking issue and rerun `npm run check`, `npm test`, and `npm run build`.
