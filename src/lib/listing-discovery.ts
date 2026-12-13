@@ -65,7 +65,7 @@ export function filterMarketplaceListings(
   const radiusKm = filters.radiusKm ?? 25;
   return listings.filter((listing) => {
     if (filters.kind !== "all" && listing.type !== filters.kind) return false;
-    if (filters.eventDate && listing.event_date !== filters.eventDate) return false;
+    if (filters.eventDate && listing.event_date.slice(0, 10) !== filters.eventDate) return false;
     if (
       listing.type === "rahman" &&
       (listing.status === "cancelled" || listing.service_status === "cancelled" || listing.service_status === "ended")

@@ -1,11 +1,13 @@
 /// <reference types="google.maps" />
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import type { MarketplaceListing, OfferKind } from "../lib/account";
-import { getListings } from "../lib/api";
+import type { PublishedTotals } from "../lib/dashboard";
+import { getDashboardAreaOptions, getListings, getPublishedTotals } from "../lib/api";
 import { OfferCard } from "./MarketplaceViews";
 import { OfferAreaPicker } from "./OfferAreaPicker";
+import { PublishedTotalsSummary } from "./PublishedTotalsSummary";
 import { loadGoogleMaps, resolveApproximateListingCenter } from "./googleMaps";
 import {
   distanceBetweenKm,
@@ -27,6 +29,19 @@ const text = {
     mapFailed: "The map could not load. Approximate area labels are still available below.",
     upcoming: "Upcoming", serving: "Serving now", full: "At capacity",
     walkins: "expected walk-ins", nearby: "Include nearby areas in the same country",
+    totalsTitle: "Published totals",
+    totalsAllScope: "All dates · All areas",
+    totalsLoading: "Loading published totals…",
+    totalsError: "Published totals could not be loaded.",
+    totalsSeat: "published seat",
+    totalsSeats: "published seats",
+    totalsMeal: "published meal",
+    totalsMeals: "published meals",
+    totalsTable: "Rahman table",
+    totalsTables: "Rahman tables",
+    totalsNearbySuffix: "+ nearby",
+    totalsNearbyPartial: (count: number) =>
+      `${count} nearby area${count === 1 ? "" : "s"} could not be checked by distance and may be omitted.`,
   },
   ar: {
     title: "عروض الإفطار حول المائدة",
@@ -39,6 +54,19 @@ const text = {
     mapFailed: "تعذر تحميل الخريطة. لا تزال أسماء المناطق التقريبية متاحة أدناه.",
     upcoming: "قادمة", serving: "التقديم جارٍ", full: "اكتمل العدد",
     walkins: "زائر متوقع", nearby: "ضم المناطق القريبة في الدولة نفسها",
+    totalsTitle: "إجماليات المنشورات",
+    totalsAllScope: "كل التواريخ · كل المناطق",
+    totalsLoading: "جارٍ تحميل إجماليات المنشورات…",
+    totalsError: "تعذر تحميل إجماليات المنشورات.",
+    totalsSeat: "مقعد منشور",
+    totalsSeats: "مقاعد منشورة",
+    totalsMeal: "وجبة منشورة",
+    totalsMeals: "وجبات منشورة",
+    totalsTable: "مائدة رحمن",
+    totalsTables: "موائد رحمن",
+    totalsNearbySuffix: "+ المناطق القريبة",
+    totalsNearbyPartial: (count: number) =>
+      `تعذر فحص المسافة لعدد ${count} من المناطق القريبة وقد لا تظهر ضمن الإجمالي.`,
   },
 } as const;
 
@@ -139,7 +167,126 @@ export function PublicOffersPage({ language, setLanguage }: { language: Language
   const [areaCenters, setAreaCenters] = useState<Map<string, ApproximateCenter>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
+  const [publishedTotals, setPublishedTotals] = useState<PublishedTotals | null>(null);
+  const [publishedTotalsLoading, setPublishedTotalsLoading] = useState(true);
+  const [publishedTotalsError, setPublishedTotalsError] = useState(false);
+  const [publishedTotalsNote, setPublishedTotalsNote] = useState("");
+  const dashboardRequestIdRef = useRef(0);
   const isAr = language === "ar";
+
+  const refreshPublishedTotals = useCallback(async () => {
+    const requestId = ++dashboardRequestIdRef.current;
+    setPublishedTotalsLoading(true);
+    setPublishedTotalsError(false);
+    setPublishedTotalsNote("");
+    try {
+      let areaPlaceIds: string[] = [];
+      let unresolvedNearbyAreas = 0;
+
+      if (selectedArea) {
+        const areaOptions = await getDashboardAreaOptions({
+          eventDate: date || undefined,
+          countryCode: selectedArea.countryCode,
+        });
+        if (requestId !== dashboardRequestIdRef.current) return;
+
+        const normalizeText = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, " ");
+        const matchedAreas = areaOptions.areas.filter((area) => {
+          if (area.area_place_id === selectedArea.placeId) return true;
+          const targetArea = normalizeText(selectedArea.areaName);
+          const targetLabel = normalizeText(selectedArea.label);
+          const candidateArea = normalizeText(area.area_name);
+          const city = normalizeText(selectedArea.city);
+          return (
+            (targetArea.length > 1 && candidateArea === targetArea) ||
+            (targetLabel.length > 1 && candidateArea === targetLabel) ||
+            (city.length > 1 && normalizeText(area.city) === city && targetArea === city)
+          );
+        });
+        areaPlaceIds = matchedAreas.length > 0
+          ? matchedAreas.map((area) => area.area_place_id)
+          : [selectedArea.placeId];
+
+        if (
+          includeNearby &&
+          selectedArea.latitude !== undefined &&
+          selectedArea.longitude !== undefined
+        ) {
+          const candidates = areaOptions.areas.filter((area) => !areaPlaceIds.includes(area.area_place_id));
+          const nearbyIds: string[] = [];
+          if (candidates.length > 0) {
+            const centers = await Promise.all(
+              candidates.map((area) =>
+                resolveApproximateListingCenter({
+                  area_place_id: area.area_place_id,
+                  area_name: area.area_name,
+                  city: area.city,
+                  country_code: area.country_code,
+                }),
+              ),
+            );
+            if (requestId !== dashboardRequestIdRef.current) return;
+            candidates.forEach((area, index) => {
+              const center = centers[index];
+              if (!center) {
+                unresolvedNearbyAreas += 1;
+                return;
+              }
+              if (
+                distanceBetweenKm(
+                  { lat: selectedArea.latitude!, lng: selectedArea.longitude! },
+                  center,
+                ) <= 25
+              ) {
+                nearbyIds.push(area.area_place_id);
+              }
+            });
+          }
+          areaPlaceIds = [...new Set([...areaPlaceIds, ...nearbyIds])];
+        }
+      }
+
+      const response = await getPublishedTotals({
+        eventDate: date || undefined,
+        countryCode: selectedArea?.countryCode,
+        areaPlaceIds,
+      });
+      if (requestId !== dashboardRequestIdRef.current) return;
+      setPublishedTotals(response.totals);
+      if (unresolvedNearbyAreas > 0) {
+        setPublishedTotalsNote(t.totalsNearbyPartial(unresolvedNearbyAreas));
+      }
+    } catch {
+      if (requestId !== dashboardRequestIdRef.current) return;
+      setPublishedTotals(null);
+      setPublishedTotalsError(true);
+    } finally {
+      if (requestId === dashboardRequestIdRef.current) {
+        setPublishedTotalsLoading(false);
+      }
+    }
+  }, [date, includeNearby, selectedArea, t]);
+
+  useEffect(() => {
+    void refreshPublishedTotals();
+    return () => {
+      dashboardRequestIdRef.current += 1;
+    };
+  }, [refreshPublishedTotals]);
+
+  const publishedTotalsScope = useMemo(() => {
+    if (!date && !selectedArea) return t.totalsAllScope;
+    const parts: string[] = [];
+    if (date) parts.push(date);
+    if (selectedArea) {
+      parts.push(
+        includeNearby
+          ? `${selectedArea.label} ${t.totalsNearbySuffix}`
+          : selectedArea.label,
+      );
+    }
+    return parts.join(" · ");
+  }, [date, includeNearby, selectedArea, t]);
 
   async function refresh() {
     setLoading(true); setError(false);
@@ -209,6 +356,28 @@ export function PublicOffersPage({ language, setLanguage }: { language: Language
         <input type="checkbox" checked={includeNearby} onChange={(event) => setIncludeNearby(event.target.checked)} />
         <span>{t.nearby}</span>
       </label>}
+      <PublishedTotalsSummary
+        direction={isAr ? "rtl" : "ltr"}
+        className="public-published-summary"
+        title={t.totalsTitle}
+        scope={publishedTotalsScope}
+        loading={publishedTotalsLoading}
+        error={publishedTotalsError}
+        totals={publishedTotals}
+        note={publishedTotalsNote}
+        labels={{
+          loading: t.totalsLoading,
+          error: t.totalsError,
+          retry: t.retry,
+          seat: t.totalsSeat,
+          seats: t.totalsSeats,
+          meal: t.totalsMeal,
+          meals: t.totalsMeals,
+          table: t.totalsTable,
+          tables: t.totalsTables,
+        }}
+        onRetry={() => void refreshPublishedTotals()}
+      />
       {loading ? <div className="juice-offers-grid" aria-busy="true" aria-label={isAr ? "جارٍ تحميل العروض" : "Loading offers"}>{[0,1,2].map((item) => <div key={item} className="surface-card"><div className="skeleton skeleton-block" /><div className="skeleton skeleton-line" /></div>)}</div>
         : error ? <section className="juice-empty-state" role="alert"><h2>{t.failed}</h2><button type="button" className="juice-btn-primary" onClick={() => void refresh()}>{t.retry}</button></section>
           : mode === "map" ? <SharedOffersMap listings={filtered} language={language} />
