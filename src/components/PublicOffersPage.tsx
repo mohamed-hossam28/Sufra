@@ -138,15 +138,15 @@ export function PublicOffersPage({ language, setLanguage }: { language: Language
   const [includeNearby, setIncludeNearby] = useState(false);
   const [areaCenters, setAreaCenters] = useState<Map<string, ApproximateCenter>>(new Map());
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(false);
   const isAr = language === "ar";
 
   async function refresh() {
-    setLoading(true); setError("");
+    setLoading(true); setError(false);
     try {
       const result = await getListings();
       setListings(result.listings.filter((item) => item.type !== "rahman" || (!["cancelled", "ended"].includes(item.service_status || "") && item.status !== "cancelled")));
-    } catch { setError(t.failed); } finally { setLoading(false); }
+    } catch { setError(true); } finally { setLoading(false); }
   }
   useEffect(() => { void refresh(); }, []);
   useEffect(() => {
@@ -210,7 +210,7 @@ export function PublicOffersPage({ language, setLanguage }: { language: Language
         <span>{t.nearby}</span>
       </label>}
       {loading ? <div className="juice-offers-grid" aria-busy="true" aria-label={isAr ? "جارٍ تحميل العروض" : "Loading offers"}>{[0,1,2].map((item) => <div key={item} className="surface-card"><div className="skeleton skeleton-block" /><div className="skeleton skeleton-line" /></div>)}</div>
-        : error ? <section className="juice-empty-state" role="alert"><h2>{error}</h2><button type="button" className="juice-btn-primary" onClick={() => void refresh()}>{t.retry}</button></section>
+        : error ? <section className="juice-empty-state" role="alert"><h2>{t.failed}</h2><button type="button" className="juice-btn-primary" onClick={() => void refresh()}>{t.retry}</button></section>
           : mode === "map" ? <SharedOffersMap listings={filtered} language={language} />
              : filtered.length ? <div className="juice-offers-grid">{filtered.map((listing) => {
                const center = areaCenters.get(listing.id);
