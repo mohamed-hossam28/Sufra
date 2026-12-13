@@ -34,6 +34,7 @@ import {
   PublishOfferView,
 } from "./MarketplaceViews";
 import { MessagesView } from "./MessagesView";
+import { ReviewQueueView } from "./ReviewQueueView";
 import { SharedOffersMap } from "./PublicOffersPage";
 import { OfferAreaPicker } from "./OfferAreaPicker";
 import { PublishedTotalsSummary } from "./PublishedTotalsSummary";
@@ -1326,16 +1327,11 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
           )}
 
           {activeView === "review" && (
-            <section className="juice-view" aria-labelledby="review-heading">
-              <div className="juice-page-header">
-                <h1 className="juice-page-title" id="review-heading">
-                  {t.review_title}
-                </h1>
-              </div>
-              <div className="juice-empty-state">
-                <p>{t.review_preview_note}</p>
-              </div>
-            </section>
+            <ReviewQueueView
+              language={language}
+              role={account.role}
+              onToast={showToast}
+            />
           )}
         </main>
       </div>

@@ -314,8 +314,10 @@ const listingProjection = `
              )
          ), 0)) end as available_quantity,
          owner.public_code as host_public_code,
-         null::numeric as host_score,
-         0::integer as host_review_count,
+         (select round(avg(rt.score)::numeric, 2)::float8
+          from ratings rt where rt.rated_account_id = owner.id) as host_score,
+         (select count(*)::int
+          from ratings rt where rt.rated_account_id = owner.id) as host_review_count,
          s.audience, s.host_gender, s.household_details, s.description,
          m.food_details, m.dietary_details, m.allergens,
          r.table_name, r.description as table_description, r.place_name as public_place_name,
@@ -798,11 +800,20 @@ export async function getRequesterBookings(
             l.id as listing_id, l.type, l.status as listing_status,
             l.area_name, l.city, l.country_code, l.event_date::text as event_date, l.time_zone,
             rt.table_name, rt.place_name as public_place_name,
+            owner.public_code as host_public_code,
+            (select round(avg(rat.score)::numeric, 2)::float8
+             from ratings rat where rat.rated_account_id = owner.id) as host_score,
+            (select count(*)::int
+             from ratings rat where rat.rated_account_id = owner.id) as host_review_count,
+            my_rating.score as my_rating_score,
             c.id as chat_id
      from bookings b
      join listing_registry l on l.id = b.listing_id
+     join accounts owner on owner.id = l.owner_account_id
      left join volunteer_roles vr on vr.id = b.volunteer_role_id
      left join rahman_tables rt on rt.listing_id = l.id
+     left join ratings my_rating
+       on my_rating.booking_id = b.id and my_rating.rater_account_id = $1
      left join reservation_chats c on c.booking_id = b.id
      where b.requester_account_id = $1
      order by b.requested_at desc`,
@@ -837,13 +848,19 @@ export async function getHostInbox(
             requester.public_code as requester_public_code,
             requester.gender as requester_gender,
             requester.profile_status as requester_profile_status,
-            null::numeric as requester_score, 0::integer as requester_review_count,
+            (select round(avg(rat.score)::numeric, 2)::float8
+             from ratings rat where rat.rated_account_id = requester.id) as requester_score,
+            (select count(*)::int
+             from ratings rat where rat.rated_account_id = requester.id) as requester_review_count,
+            my_rating.score as my_rating_score,
             c.id as chat_id
      from bookings b
      join listing_registry l on l.id = b.listing_id
      left join volunteer_roles vr on vr.id = b.volunteer_role_id
      left join rahman_tables rt on rt.listing_id = l.id
      join accounts requester on requester.id = b.requester_account_id
+     left join ratings my_rating
+       on my_rating.booking_id = b.id and my_rating.rater_account_id = $1
      left join reservation_chats c on c.booking_id = b.id
      where l.owner_account_id = $1
      order by b.requested_at desc`,

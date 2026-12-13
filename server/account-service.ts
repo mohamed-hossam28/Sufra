@@ -56,8 +56,13 @@ function newPublicCode(): string {
 }
 
 export function toAccountProfile(account: AccountRow): AccountProfile {
+  const role =
+    account.role === "admin" || account.role === "reviewer"
+      ? account.role
+      : "participant";
   return {
     publicCode: account.public_code,
+    role,
     accountStatus: account.account_status,
     profileComplete: Boolean(
       account.adult_confirmed_at && account.gender && account.profile_status,

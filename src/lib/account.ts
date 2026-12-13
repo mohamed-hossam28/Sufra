@@ -4,8 +4,11 @@ export type Gender = (typeof genders)[number] | "another";
 export const profileStatuses = ["student", "worker", "other"] as const;
 export type ProfileStatus = (typeof profileStatuses)[number];
 
+export type AccountRole = "participant" | "reviewer" | "admin";
+
 export interface AccountProfile {
   publicCode: string;
+  role: AccountRole;
   accountStatus: "active" | "stopped";
   profileComplete: boolean;
   gender: Gender | null;
@@ -145,6 +148,10 @@ export interface MarketplaceBooking {
   requester_profile_status?: ProfileStatus | null;
   requester_score?: number | null;
   requester_review_count?: number;
+  host_public_code?: string;
+  host_score?: number | null;
+  host_review_count?: number;
+  my_rating_score?: number | null;
   chat_id?: string | null;
 }
 

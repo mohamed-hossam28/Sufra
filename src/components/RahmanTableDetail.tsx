@@ -5,6 +5,7 @@ import type { MarketplaceListing } from "../lib/account";
 import { cancelListing, getMyListings, getPublicRahmanTable, updateRahmanServiceStatus } from "../lib/api";
 import { RahmanPinMap } from "./RahmanPinMap";
 import { RahmanVolunteerRoles } from "./RahmanVolunteerRoles";
+import { ReportDialog } from "./ReportDialog";
 
 type Language = "en" | "ar";
 const messages = {
@@ -68,6 +69,8 @@ export function RahmanTableDetail({ language, setLanguage }: { language: Languag
   const [actionError, setActionError] = useState("");
   const [shareStatus, setShareStatus] = useState<"copied" | "shared" | "error" | "">("");
   const [shareFallbackUrl, setShareFallbackUrl] = useState("");
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportMessage, setReportMessage] = useState("");
 
   async function load() {
     if (!listingId) return;
@@ -134,6 +137,17 @@ export function RahmanTableDetail({ language, setLanguage }: { language: Languag
             <div className="rahman-detail-heading"><div><span className="juice-type-badge juice-type-rahman" style={{ position: "static" }}>{language === "ar" ? "مائدة رحمن" : "Rahman table"}</span><h1>{listing.table_name || listing.public_place_name}</h1><p>{listing.public_place_name} · {listing.area_name}, {listing.city}</p></div><span className={`rahman-status status-${status}`} role="status">{statusText}</span></div>
             <div className="rahman-share-actions">
               <button type="button" className="juice-btn-secondary" onClick={() => void shareTable()}>{t.share}</button>
+              {isSignedIn && !isOwner && (
+                <button
+                  type="button"
+                  className="juice-btn-ghost"
+                  onClick={() => setReportOpen(true)}
+                  data-testid="report-rahman-table-btn"
+                >
+                  {language === "ar" ? "إبلاغ عن هذه المائدة" : "Report this table"}
+                </button>
+              )}
+              {reportMessage && <p role="status">{reportMessage}</p>}
               {shareStatus && (
                 <p role={shareStatus === "error" ? "alert" : "status"}>
                   {shareStatus === "copied" ? t.shareCopied : shareStatus === "shared" ? t.shareSent : t.shareError}
@@ -163,6 +177,15 @@ export function RahmanTableDetail({ language, setLanguage }: { language: Languag
               {status !== "full" && <button className="juice-btn-secondary" disabled={actionBusy} onClick={() => void updateStatus("full")}>{t.markFull}</button>}
               <button className="juice-btn-secondary" disabled={actionBusy} onClick={() => void updateStatus("cancelled")}>{t.cancel}</button>
             </section>}
+            {reportOpen && (
+              <ReportDialog
+                language={language}
+                targetType="listing"
+                listingId={listing.id}
+                onClose={() => setReportOpen(false)}
+                onSubmitted={(message) => setReportMessage(message)}
+              />
+            )}
           </article>}
     </main>
   </div>;

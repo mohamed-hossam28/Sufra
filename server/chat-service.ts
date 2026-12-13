@@ -1,4 +1,5 @@
 import type { Pool, PoolClient } from "pg";
+import { evaluateDueAutoStopsInTx } from "./enforcement-service";
 
 export type NotificationCategory = "request" | "message";
 
@@ -198,6 +199,7 @@ export async function ensureReservationChatInTx(
 export async function processTimedEvents(pool: Pick<Pool, "connect">): Promise<{
   expiredCount: number;
   ratingNotificationsInserted: number;
+  accountsAutoStopped: number;
 }> {
   return inTransaction(pool, async (client) => {
     const expired = await client.query<{
@@ -289,9 +291,12 @@ export async function processTimedEvents(pool: Pick<Pool, "connect">): Promise<{
       ratingNotificationsInserted += 2;
     }
 
+    const { accountsAutoStopped } = await evaluateDueAutoStopsInTx(client);
+
     return {
       expiredCount: expired.rows.length,
       ratingNotificationsInserted,
+      accountsAutoStopped,
     };
   });
 }

@@ -372,3 +372,148 @@ export function markAllRequestNotificationsRead(): Promise<{ ok: true }> {
     body: JSON.stringify({}),
   });
 }
+
+export interface ReviewerReportItem {
+  id: string;
+  targetType: "listing" | "chat" | "location_card";
+  status: "open" | "dismissed" | "actioned";
+  reason: string;
+  note: string;
+  evidenceSnapshot: Record<string, unknown>;
+  listingId: string | null;
+  listingStatus: string | null;
+  listingHiddenReason: string | null;
+  chatId: string | null;
+  locationVersionId: string | null;
+  reporterPublicCode: string;
+  reportedAccountId: string;
+  reportedPublicCode: string;
+  reportedAccountStatus: "active" | "stopped";
+  resolvedByPublicCode: string | null;
+  resolvedAt: string | null;
+  resolutionNote: string | null;
+  createdAt: string;
+}
+
+export interface AuditLogItem {
+  id: string;
+  actorType: "system" | "reviewer" | "admin";
+  actorPublicCode: string | null;
+  action: string;
+  targetType: string;
+  targetId: string;
+  reportId: string | null;
+  reason: string;
+  priorState: Record<string, unknown>;
+  resultingState: Record<string, unknown>;
+  evidence: Record<string, unknown>;
+  createdAt: string;
+}
+
+export interface AdminAccountItem {
+  id: string;
+  publicCode: string;
+  role: "participant" | "reviewer" | "admin";
+  accountStatus: "active" | "stopped";
+  score: number | null;
+  reviewCount: number;
+  hasPendingAccessReview: boolean;
+  createdAt: string;
+}
+
+export function submitRating(
+  bookingId: string,
+  score: number,
+): Promise<{
+  rating: { id: string; bookingId: string; score: number; createdAt: string };
+  deduplicated: boolean;
+  autoStopped: boolean;
+}> {
+  return request(`/api/ratings/${encodeURIComponent(bookingId)}`, {
+    method: "POST",
+    body: JSON.stringify({ score }),
+  });
+}
+
+export function submitReport(input: {
+  targetType: "listing" | "chat" | "location_card";
+  listingId?: string;
+  chatId?: string;
+  locationVersionId?: string;
+  reason: string;
+  note?: string;
+}): Promise<{ id: string; targetType: string; status: string; createdAt: string }> {
+  return request("/api/reports", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function getReviewerReports(
+  status?: "open" | "dismissed" | "actioned",
+): Promise<{ reports: ReviewerReportItem[] }> {
+  const query = status ? `?status=${encodeURIComponent(status)}` : "";
+  return request<{ reports: ReviewerReportItem[] }>(`/api/review/reports${query}`);
+}
+
+export function dismissReport(
+  reportId: string,
+  reason: string,
+): Promise<{ reportId: string; status: "dismissed"; auditLogId: string }> {
+  return request(`/api/review/reports/${encodeURIComponent(reportId)}/dismiss`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function hideListingAsReviewer(
+  listingId: string,
+  reason: string,
+  reportId?: string,
+): Promise<{ listingId: string; status: "hidden"; hiddenReason: "reviewer_hide"; auditLogId: string }> {
+  return request(`/api/review/listings/${encodeURIComponent(listingId)}/hide`, {
+    method: "POST",
+    body: JSON.stringify({ reason, ...(reportId ? { reportId } : {}) }),
+  });
+}
+
+export function stopAccountAsReviewer(
+  accountId: string,
+  reason: string,
+  reportId?: string,
+): Promise<{ accountId: string; alreadyStopped: boolean; auditLogId: string | null }> {
+  return request(`/api/review/accounts/${encodeURIComponent(accountId)}/stop`, {
+    method: "POST",
+    body: JSON.stringify({ reason, ...(reportId ? { reportId } : {}) }),
+  });
+}
+
+export function reactivateAccountAsReviewer(
+  accountId: string,
+  reason: string,
+  reportId?: string,
+): Promise<{ accountId: string; accountStatus: "active"; restoredListingIds: string[]; auditLogId: string }> {
+  return request(`/api/review/accounts/${encodeURIComponent(accountId)}/reactivate`, {
+    method: "POST",
+    body: JSON.stringify({ reason, ...(reportId ? { reportId } : {}) }),
+  });
+}
+
+export function getAuditLogs(): Promise<{ logs: AuditLogItem[] }> {
+  return request<{ logs: AuditLogItem[] }>("/api/review/audit-logs");
+}
+
+export function getAdminAccounts(): Promise<{ accounts: AdminAccountItem[] }> {
+  return request<{ accounts: AdminAccountItem[] }>("/api/review/admin/accounts");
+}
+
+export function setReviewerRole(
+  accountId: string,
+  grant: boolean,
+  reason: string,
+): Promise<{ accountId: string; role: "participant" | "reviewer" | "admin"; auditLogId: string | null }> {
+  return request(`/api/review/admin/accounts/${encodeURIComponent(accountId)}/reviewer`, {
+    method: "POST",
+    body: JSON.stringify({ grant, reason }),
+  });
+}
