@@ -30,6 +30,10 @@ export const accounts = pgTable(
       withTimezone: true,
       mode: "date",
     }),
+    reactivatedAt: timestamp("reactivated_at", {
+      withTimezone: true,
+      mode: "date",
+    }),
     createdAt: timestamp("created_at", {
       withTimezone: true,
       mode: "date",
@@ -41,6 +45,10 @@ export const accounts = pgTable(
     uniqueIndex("accounts_clerk_user_id_unique").on(table.clerkUserId),
     uniqueIndex("accounts_verified_email_key_unique").on(table.verifiedEmailKey),
     uniqueIndex("accounts_public_code_unique").on(table.publicCode),
+    check(
+      "accounts_role_check",
+      sql`${table.role} in ('participant', 'reviewer', 'admin')`,
+    ),
     check(
       "accounts_account_status_check",
       sql`${table.accountStatus} in ('active', 'stopped')`,
@@ -108,12 +116,18 @@ export const listingRegistry = pgTable(
       .notNull()
       .defaultNow(),
     cancelledAt: timestamp("cancelled_at", { withTimezone: true, mode: "date" }),
+    hiddenReason: text("hidden_reason"),
+    hiddenAt: timestamp("hidden_at", { withTimezone: true, mode: "date" }),
   },
   (table) => [
     check("listing_registry_type_check", sql`${table.type} in ('seat', 'meal', 'rahman')`),
     check(
       "listing_registry_status_check",
       sql`${table.status} in ('published', 'cancelled', 'hidden')`,
+    ),
+    check(
+      "listing_registry_hidden_reason_check",
+      sql`${table.hiddenReason} is null or ${table.hiddenReason} in ('account_stop', 'reviewer_hide')`,
     ),
     check("listing_registry_country_code_check", sql`${table.countryCode} ~ '^[A-Z]{2}$'`),
     index("listing_registry_owner_idx").on(table.ownerAccountId, table.createdAt),
@@ -469,6 +483,134 @@ export const notifications = pgTable(
         'location_corrected',
         'rating_available'
       )`,
+    ),
+  ],
+);
+
+export const ratings = pgTable(
+  "ratings",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    bookingId: uuid("booking_id")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    raterAccountId: uuid("rater_account_id")
+      .notNull()
+      .references(() => accounts.id),
+    ratedAccountId: uuid("rated_account_id")
+      .notNull()
+      .references(() => accounts.id),
+    score: integer("score").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("ratings_once_per_booking_rater").on(
+      table.bookingId,
+      table.raterAccountId,
+    ),
+    index("ratings_rated_account_idx").on(table.ratedAccountId, table.createdAt),
+    check("ratings_score_check", sql`${table.score} between 1 and 5`),
+    check(
+      "ratings_distinct_participants_check",
+      sql`${table.raterAccountId} <> ${table.ratedAccountId}`,
+    ),
+  ],
+);
+
+export const reports = pgTable(
+  "reports",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    reporterAccountId: uuid("reporter_account_id")
+      .notNull()
+      .references(() => accounts.id),
+    reportedAccountId: uuid("reported_account_id")
+      .notNull()
+      .references(() => accounts.id),
+    targetType: text("target_type").notNull(),
+    listingId: uuid("listing_id").references(() => listingRegistry.id, {
+      onDelete: "set null",
+    }),
+    chatId: uuid("chat_id").references(() => reservationChats.id, {
+      onDelete: "set null",
+    }),
+    locationVersionId: uuid("location_version_id").references(
+      () => chatLocationVersions.id,
+      { onDelete: "set null" },
+    ),
+    reason: text("reason").notNull(),
+    note: text("note").notNull().default(""),
+    evidenceSnapshot: jsonb("evidence_snapshot").notNull().default({}),
+    status: text("status").notNull().default("open"),
+    resolvedByAccountId: uuid("resolved_by_account_id").references(() => accounts.id),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true, mode: "date" }),
+    resolutionNote: text("resolution_note"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("reports_status_created_idx").on(table.status, table.createdAt),
+    index("reports_reported_account_idx").on(table.reportedAccountId, table.createdAt),
+    check(
+      "reports_target_type_check",
+      sql`${table.targetType} in ('listing', 'chat', 'location_card')`,
+    ),
+    check(
+      "reports_status_check",
+      sql`${table.status} in ('open', 'dismissed', 'actioned')`,
+    ),
+    check("reports_reason_check", sql`length(trim(${table.reason})) between 1 and 80`),
+    check("reports_note_check", sql`length(${table.note}) <= 1000`),
+  ],
+);
+
+export const enforcementAuditLogs = pgTable(
+  "enforcement_audit_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    actorType: text("actor_type").notNull(),
+    actorAccountId: uuid("actor_account_id").references(() => accounts.id),
+    action: text("action").notNull(),
+    targetType: text("target_type").notNull(),
+    targetId: uuid("target_id").notNull(),
+    reportId: uuid("report_id").references(() => reports.id, { onDelete: "set null" }),
+    reason: text("reason").notNull(),
+    priorState: jsonb("prior_state").notNull().default({}),
+    resultingState: jsonb("resulting_state").notNull().default({}),
+    evidence: jsonb("evidence").notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    index("enforcement_audit_logs_created_idx").on(table.createdAt),
+    index("enforcement_audit_logs_target_idx").on(
+      table.targetType,
+      table.targetId,
+      table.createdAt,
+    ),
+    check(
+      "enforcement_audit_logs_actor_type_check",
+      sql`${table.actorType} in ('system', 'reviewer', 'admin')`,
+    ),
+    check(
+      "enforcement_audit_logs_action_check",
+      sql`${table.action} in (
+        'report_dismissed',
+        'listing_hidden',
+        'account_stopped_auto',
+        'account_stopped_reviewer',
+        'account_reactivated',
+        'reviewer_role_granted',
+        'reviewer_role_revoked'
+      )`,
+    ),
+    check(
+      "enforcement_audit_logs_target_type_check",
+      sql`${table.targetType} in ('report', 'listing', 'account')`,
     ),
   ],
 );

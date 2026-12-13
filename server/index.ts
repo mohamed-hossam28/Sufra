@@ -14,6 +14,11 @@ import { createAccountRouter, getClerkIdentity } from "./account-routes";
 import { createChatsRouter, createNotificationsRouter } from "./chat-routes";
 import { processTimedEvents } from "./chat-service";
 import { pool } from "./db";
+import {
+  createRatingsRouter,
+  createReportsRouter,
+  createReviewRouter,
+} from "./enforcement-routes";
 import { createBookingsRouter, createListingsRouter } from "./marketplace-routes";
 
 const app = express();
@@ -55,6 +60,9 @@ app.use("/api/listings", createListingsRouter(accountDependencies));
 app.use("/api/bookings", createBookingsRouter(accountDependencies));
 app.use("/api/chats", createChatsRouter(accountDependencies));
 app.use("/api/notifications", createNotificationsRouter(accountDependencies));
+app.use("/api/ratings", createRatingsRouter(accountDependencies));
+app.use("/api/reports", createReportsRouter(accountDependencies));
+app.use("/api/review", createReviewRouter(accountDependencies));
 
 app.use("/api", (_request, response) => {
   response.status(404).json({ code: "not_found", error: "API route not found." });

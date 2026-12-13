@@ -26,6 +26,8 @@ import {
 import { RahmanPlacePicker as GeocodedRahmanPlacePicker } from "./RahmanPlacePicker";
 import { RahmanPinMap } from "./RahmanPinMap";
 import { VOLUNTEER_ROLE_EXAMPLES } from "./RahmanVolunteerRoles";
+import { BookingRatingControl } from "./BookingRatingControl";
+import { ReportDialog } from "./ReportDialog";
 
 export type Language = "en" | "ar";
 
@@ -612,6 +614,7 @@ export function OfferRequestDrawer({
   const [note, setNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [reportOpen, setReportOpen] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -771,8 +774,25 @@ export function OfferRequestDrawer({
           <button type="submit" className="juice-btn-primary" disabled={submitting}>
             {submitting ? t.sending : t.sendRequest}
           </button>
+          <button
+            type="button"
+            className="juice-btn-ghost"
+            onClick={() => setReportOpen(true)}
+            data-testid="report-listing-btn"
+          >
+            {language === "ar" ? "إبلاغ عن هذا العرض" : "Report this offer"}
+          </button>
         </form>
       </div>
+      {reportOpen && (
+        <ReportDialog
+          language={language}
+          targetType="listing"
+          listingId={listing.id}
+          onClose={() => setReportOpen(false)}
+          onSubmitted={onSuccess}
+        />
+      )}
     </div>
   );
 }
@@ -954,6 +974,15 @@ export function MyBookingsView({
                       </button>
                     )}
                   </div>
+                  <BookingRatingControl
+                    bookingId={booking.id}
+                    ratingEligibleAt={booking.rating_eligible_at}
+                    status={booking.status}
+                    existingScore={booking.my_rating_score}
+                    language={language}
+                    onRated={() => void onRefresh()}
+                    onToast={onToast}
+                  />
                 </div>
               );
             })}
@@ -1059,7 +1088,10 @@ export function HostInboxView({
                 if (groupKey) lastGroupKey = groupKey;
                 const maxCounter = Math.max(1, booking.held_quantity - 1);
                 const counterValue = counterDrafts[booking.id] ?? maxCounter;
-                const canCancel = booking.status === "confirmed";
+                const canCancel =
+                  booking.status === "confirmed" &&
+                  Boolean(booking.rating_eligible_at) &&
+                  new Date() < new Date(booking.rating_eligible_at as string);
                 return (
                   <Fragment key={booking.id}>
                     {showGroupHeader && (
@@ -1082,6 +1114,11 @@ export function HostInboxView({
                           <span className="juice-req-meta">
                             · {t.profileLabel}: {profileLabel(booking.requester_gender, t)} ·{" "}
                             {profileLabel(booking.requester_profile_status, t)}
+                            {booking.requester_score !== null &&
+                            booking.requester_score !== undefined &&
+                            (booking.requester_review_count ?? 0) > 0
+                              ? ` · ★ ${Number(booking.requester_score).toFixed(1)} (${booking.requester_review_count})`
+                              : ""}
                           </span>
                         </div>
                         <span className={`juice-status-pill ${statusPillClass(booking.status)}`}>
@@ -1192,6 +1229,15 @@ export function HostInboxView({
                           </button>
                         )}
                       </div>
+                      <BookingRatingControl
+                        bookingId={booking.id}
+                        ratingEligibleAt={booking.rating_eligible_at}
+                        status={booking.status}
+                        existingScore={booking.my_rating_score}
+                        language={language}
+                        onRated={() => void onRefresh()}
+                        onToast={onToast}
+                      />
                     </div>
                   </Fragment>
                 );

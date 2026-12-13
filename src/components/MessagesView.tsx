@@ -13,6 +13,7 @@ import {
   shareReservationChatLocation,
 } from "../lib/api";
 import { RahmanPinMap } from "./RahmanPinMap";
+import { ReportDialog } from "./ReportDialog";
 
 type Language = "en" | "ar";
 
@@ -239,6 +240,11 @@ export function MessagesView({
   const [searchRegion, setSearchRegion] = useState("");
   const [searchCountry, setSearchCountry] = useState("");
   const [lookupBusy, setLookupBusy] = useState(false);
+  const [reportTarget, setReportTarget] = useState<
+    | { targetType: "chat"; chatId: string }
+    | { targetType: "location_card"; chatId: string; locationVersionId: string }
+    | null
+  >(null);
 
   const lastMarkedRef = useRef<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
@@ -635,15 +641,27 @@ export function MessagesView({
                       {detail.chat.areaName}, {detail.chat.city} · {detail.chat.eventDate}
                     </p>
                   </div>
-                  <span
-                    className={`juice-status-pill ${
-                      detail.chat.bookingStatus === "confirmed"
-                        ? "juice-status-confirmed"
-                        : "juice-status-muted"
-                    }`}
-                  >
-                    {detail.chat.bookingStatus === "confirmed" ? t.statusConfirmed : t.statusCancelled}
-                  </span>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <button
+                      type="button"
+                      className="juice-btn-sm juice-btn-sm-outline"
+                      data-testid="report-chat-btn"
+                      onClick={() =>
+                        setReportTarget({ targetType: "chat", chatId: detail.chat.id })
+                      }
+                    >
+                      {language === "ar" ? "إبلاغ عن المحادثة" : "Report chat"}
+                    </button>
+                    <span
+                      className={`juice-status-pill ${
+                        detail.chat.bookingStatus === "confirmed"
+                          ? "juice-status-confirmed"
+                          : "juice-status-muted"
+                      }`}
+                    >
+                      {detail.chat.bookingStatus === "confirmed" ? t.statusConfirmed : t.statusCancelled}
+                    </span>
+                  </div>
                 </header>
 
                 {!detail.chat.canSend && (
@@ -766,6 +784,21 @@ export function MessagesView({
                               {t.correctLocation}
                             </button>
                           )}
+                          <button
+                            type="button"
+                            className="juice-btn-sm juice-btn-sm-outline"
+                            data-testid="report-location-card-btn"
+                            onClick={() =>
+                              detail.locationCard.state === "shared" &&
+                              setReportTarget({
+                                targetType: "location_card",
+                                chatId: detail.chat.id,
+                                locationVersionId: detail.locationCard.versionId,
+                              })
+                            }
+                          >
+                            {language === "ar" ? "إبلاغ عن بطاقة الموقع" : "Report location card"}
+                          </button>
                         </div>
                       </>
                     )}
@@ -1031,6 +1064,20 @@ export function MessagesView({
             )}
           </div>
         </div>
+      )}
+      {reportTarget && (
+        <ReportDialog
+          language={language}
+          targetType={reportTarget.targetType}
+          chatId={reportTarget.chatId}
+          locationVersionId={
+            reportTarget.targetType === "location_card"
+              ? reportTarget.locationVersionId
+              : undefined
+          }
+          onClose={() => setReportTarget(null)}
+          onSubmitted={onToast}
+        />
       )}
     </section>
   );
