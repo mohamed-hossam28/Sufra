@@ -2,7 +2,7 @@
 
 ## Scope
 
-This report covers issue #19. Ratings, reports, and account enforcement from issue #18 are deferred. The current work is verified in the development database and preview only; it has not been published.
+This report covers issue #19 (published totals, repeatable synthetic seed, and verification evidence). Ratings, reports, and account enforcement are tracked separately in issue #18.
 
 ## Repeatable development seed
 
@@ -29,7 +29,6 @@ Synthetic accounts do not correspond to Clerk users or real email addresses. Rer
 - PostgreSQL integration tests cover last-place concurrency, booking deadlines, privacy, idempotent retries, and timed-event processing through a fresh database pool.
 - Dashboard summary rendering tests cover English LTR and Arabic RTL loading, retryable-error, scoped-total, and partial nearby-area warning states.
 - A full-page screenshot records the synthetic public Rahman table and its volunteer role. It does not show the authenticated dashboard.
-- A local production-mode smoke test showed the read-only notice, rejected offer creation, booking transitions, and chat messages with HTTP 503, and kept the health endpoint available. This used the development database; it is not a published-app test.
 
 ![Synthetic Cairo Rahman table and volunteer role](sufra-ramadan-table-walkthrough.jpg)
 
@@ -37,8 +36,7 @@ Synthetic accounts do not correspond to Clerk users or real email addresses. Rer
 
 - Published Clerk signup, verification, password reset, and Google linking have not been tested on a published app.
 - The authenticated dashboard has not been visually verified in a signed-in browser session.
-- No published URL, tested commit, or full synthetic-data recording exists yet. The screenshot above is only public-table evidence.
-- Keep booking and chat in the synthetic-data preview while issue #18 is deferred; do not publish real-user flows without a working report path and an assigned reviewer.
+- No published URL or full synthetic-data recording exists yet. The screenshot above is only public-table evidence.
 
 ## Disable and restore
 
@@ -46,9 +44,7 @@ The deployment service currently reports that this project has no active deploym
 
 The next publish is configured for Autoscale with `npm run build` and `npm run start`.
 
-In production mode, a visible notice explains that the demo is read-only. The server blocks writes that create or change offers, bookings, and private chat messages or locations. Browsing, map-location lookups, and reading existing data remain available. The development preview keeps interactive flows enabled for synthetic testing. Re-enabling production writes requires a code change after the reporting and reviewer gates are satisfied.
-
-If a blocking check fails before publication, keep the app unpublished and keep real-user booking and chat out of scope. If the app is published before those gates pass, use the full-deployment shutdown as the immediate stop:
+If a blocking check fails after publication, use the deployment shutdown and history rollback flow:
 
 1. Open **Publishing**, choose **Shut down deployment**, and confirm. This stops the live deployment and deployment charges without deleting project files, code, or the database. Custom domain connections are removed and must be re-added if the project is published again.
 2. Fix the blocking issue and rerun `npm run check`, `npm test`, and `npm run build`.

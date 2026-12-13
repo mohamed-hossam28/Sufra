@@ -15,14 +15,12 @@ import { createChatsRouter, createNotificationsRouter } from "./chat-routes";
 import { processTimedEvents } from "./chat-service";
 import { pool } from "./db";
 import { createBookingsRouter, createListingsRouter } from "./marketplace-routes";
-import { createSyntheticPreviewGate } from "./middlewares/syntheticPreviewGate";
 
 const app = express();
 const httpServer = createServer(app);
 
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(express.json({ limit: "32kb" }));
-app.use(createSyntheticPreviewGate(process.env.NODE_ENV === "production"));
 app.get("/api/health", async (_request, response) => {
   let database: "connected" | "unavailable" = "unavailable";
   try {

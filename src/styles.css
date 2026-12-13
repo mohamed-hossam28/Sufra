@@ -53,16 +53,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .app-shell { min-height: 100dvh; }
-.synthetic-preview-banner {
-  padding: 9px 16px;
-  border-bottom: 3px solid var(--amber);
-  background: var(--forest);
-  color: #fffdf2;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.5;
-  text-align: center;
-}
 .site-header {
   height: 88px;
   max-width: 1320px;
