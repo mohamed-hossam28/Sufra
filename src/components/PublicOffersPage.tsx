@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import type { MarketplaceListing, OfferKind } from "../lib/account";
 import type { PublishedTotals } from "../lib/dashboard";
 import { getDashboardAreaOptions, getListings, getPublishedTotals } from "../lib/api";
 import { OfferCard } from "./MarketplaceViews";
 import { OfferAreaPicker } from "./OfferAreaPicker";
 import { PublishedTotalsSummary } from "./PublishedTotalsSummary";
-import { loadGoogleMaps, resolveApproximateListingCenter } from "./googleMaps";
+import { resolveApproximateListingCenter } from "./googleMaps";
 import {
   distanceBetweenKm,
   filterMarketplaceListings,
@@ -73,77 +75,116 @@ const text = {
 export function SharedOffersMap({ listings, language }: { listings: MarketplaceListing[]; language: Language }) {
   const [error, setError] = useState(false);
   const mapRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
-    let map: google.maps.Map | undefined;
-    let overlays: Array<google.maps.Marker | google.maps.Circle> = [];
+    const container = mapRef.current;
+    if (!container) return;
+
     let alive = true;
-    loadGoogleMaps().then(async () => {
-      if (!alive || !mapRef.current) return;
-      const approximate = listings.filter((item) => item.type !== "rahman");
-      const approximateCenters = await Promise.all(approximate.map((listing) => resolveApproximateListingCenter(listing)));
-      if (!alive) return;
-      const pinned = listings.filter((item) => item.type === "rahman" && item.latitude !== null && item.longitude !== null);
-      const firstCenter = pinned[0]
-        ? { lat: pinned[0].latitude!, lng: pinned[0].longitude! }
-        : approximateCenters.find((center): center is ApproximateCenter => center !== null) || { lat: 30.0444, lng: 31.2357 };
-      map = new google.maps.Map(mapRef.current, {
-        center: firstCenter,
+    setError(false);
+
+    let map: L.Map;
+    try {
+      map = L.map(container, {
+        center: [30.0444, 31.2357],
         zoom: 11,
-        mapTypeControl: false,
-        streetViewControl: false,
-        fullscreenControl: true,
+        scrollWheelZoom: false,
+        attributionControl: true,
       });
-      const bounds = new google.maps.LatLngBounds();
-      pinned.forEach((listing) => {
-        const position = { lat: listing.latitude!, lng: listing.longitude! };
-        bounds.extend(position);
-        const marker = new google.maps.Marker({
-          map,
-          position,
-          title: listing.table_name || listing.public_place_name || "Rahman table",
-          zIndex: 3,
-        });
-        const safeTitle = (listing.table_name || "Rahman table").replace(/[<>&"]/g, "");
-        const safePlace = (listing.public_place_name || "").replace(/[<>&"]/g, "");
-        const info = new google.maps.InfoWindow({ content: `<strong>${safeTitle}</strong><br>${safePlace}` });
-        marker.addListener("click", () => info.open({ map, anchor: marker }));
-        overlays.push(marker);
-      });
-      approximate.forEach((listing, index) => {
+      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19,
+        attribution: "&copy; OpenStreetMap contributors",
+      }).addTo(map);
+    } catch {
+      setError(true);
+      return;
+    }
+
+    const layerGroup = L.layerGroup().addTo(map);
+    const pinIcon = L.divIcon({
+      className: "rahman-leaflet-pin-wrap",
+      html: '<span class="rahman-leaflet-pin" aria-hidden="true"></span>',
+      iconSize: [30, 38],
+      iconAnchor: [15, 36],
+    });
+
+    const escapeHtml = (value: string) => value.replace(/[<>&"]/g, "");
+    const pinned = listings.filter((item) => item.type === "rahman" && item.latitude !== null && item.longitude !== null);
+    const approximate = listings.filter((item) => item.type !== "rahman");
+
+    const boundsPoints: L.LatLngExpression[] = [];
+
+    pinned.forEach((listing) => {
+      const point: [number, number] = [listing.latitude!, listing.longitude!];
+      boundsPoints.push(point);
+      const safeTitle = escapeHtml(listing.table_name || "Rahman table");
+      const safePlace = escapeHtml(listing.public_place_name || `${listing.area_name}, ${listing.city}`);
+      L.marker(point, { icon: pinIcon })
+        .bindPopup(`<strong>${safeTitle}</strong><br>${safePlace}`)
+        .addTo(layerGroup);
+    });
+
+    if (boundsPoints.length > 0) {
+      if (boundsPoints.length === 1) {
+        map.setView(boundsPoints[0], 13);
+      } else {
+        map.fitBounds(L.latLngBounds(boundsPoints), { padding: [48, 48] });
+      }
+    }
+
+    void Promise.all(
+      approximate.slice(0, 25).map((listing) => resolveApproximateListingCenter(listing)),
+    ).then((approximateCenters) => {
+      if (!alive) return;
+      approximate.slice(0, 25).forEach((listing, index) => {
         const center = approximateCenters[index];
         if (!center) return;
-        bounds.extend(center);
+        const point: [number, number] = [center.lat, center.lng];
+        boundsPoints.push(point);
         const isSeat = listing.type === "seat";
-        const circle = new google.maps.Circle({
-          map,
-          center,
+        L.circle(point, {
           radius: 1100,
           fillColor: isSeat ? "#c88a1a" : "#795077",
           fillOpacity: 0.18,
-          strokeColor: isSeat ? "#a86e08" : "#624268",
-          strokeOpacity: 0.7,
-          strokeWeight: 1,
-          clickable: true,
-        });
-        const info = new google.maps.InfoWindow({
-          content: `<strong>${isSeat ? text[language].seat : text[language].meal}</strong><br>${listing.area_name}, ${listing.city} · ${text[language].approximate}`,
-          position: center,
-        });
-        circle.addListener("click", () => info.open({ map }));
-        overlays.push(circle);
+          color: isSeat ? "#a86e08" : "#624268",
+          opacity: 0.75,
+          weight: 1.5,
+        })
+          .bindPopup(
+            `<strong>${escapeHtml(isSeat ? text[language].seat : text[language].meal)}</strong><br>${escapeHtml(listing.area_name)}, ${escapeHtml(listing.city)} · ${escapeHtml(text[language].approximate)}`,
+          )
+          .addTo(layerGroup);
       });
-      if (!bounds.isEmpty()) {
-        map.fitBounds(bounds, 48);
-        if (pinned.length + approximateCenters.filter(Boolean).length === 1) map.setZoom(13);
+
+      if (boundsPoints.length === 1) {
+        map.setView(boundsPoints[0], 13);
+      } else if (boundsPoints.length > 1) {
+        map.fitBounds(L.latLngBounds(boundsPoints), { padding: [48, 48] });
       }
-    }).catch(() => setError(true));
-    return () => { alive = false; overlays.forEach((overlay) => overlay.setMap(null)); };
+      map.invalidateSize();
+    });
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => map.invalidateSize())
+        : null;
+    resizeObserver?.observe(container);
+    const frameId = requestAnimationFrame(() => map.invalidateSize());
+
+    return () => {
+      alive = false;
+      cancelAnimationFrame(frameId);
+      resizeObserver?.disconnect();
+      layerGroup.clearLayers();
+      map.remove();
+    };
   }, [language, listings]);
+
   const copy = text[language];
   const approximate = listings.filter((item) => item.type !== "rahman");
   return <section className="public-map-surface" aria-label={copy.map}>
     <div className="juice-map-container public-google-map">
-      <div ref={mapRef} role="application" aria-label={copy.map} />
+      <div ref={mapRef} role="application" aria-label={copy.map} style={{ width: "100%", height: "100%", minHeight: 380 }} />
       <p className="juice-map-legend">{error ? copy.mapFailed : copy.mapHint}</p>
     </div>
     {!!approximate.length && <aside className="approximate-area-list" aria-label={copy.approximate}>
