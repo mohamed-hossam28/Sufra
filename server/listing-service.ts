@@ -298,7 +298,7 @@ export async function createRahmanTable(
 
 const listingProjection = `
   select l.id, l.type, l.status, l.area_place_id, l.area_name, l.city,
-         l.country_code, l.event_date, l.time_zone,
+         l.country_code, l.event_date::text as event_date, l.time_zone,
          ((l.event_date + coalesce(s.start_time, m.pickup_start, r.serving_start)) at time zone l.time_zone) as start_at,
          ((l.event_date + coalesce(s.end_time, m.pickup_end, r.serving_end)) at time zone l.time_zone) as end_at,
          coalesce(s.capacity, m.capacity, r.expected_walk_in_count) as published_capacity,
@@ -796,7 +796,7 @@ export async function getRequesterBookings(
             vr.shift_start::text as volunteer_shift_start,
             vr.shift_end::text as volunteer_shift_end,
             l.id as listing_id, l.type, l.status as listing_status,
-            l.area_name, l.city, l.country_code, l.event_date, l.time_zone,
+            l.area_name, l.city, l.country_code, l.event_date::text as event_date, l.time_zone,
             rt.table_name, rt.place_name as public_place_name,
             c.id as chat_id
      from bookings b
@@ -832,7 +832,7 @@ export async function getHostInbox(
             vr.shift_start::text as volunteer_shift_start,
             vr.shift_end::text as volunteer_shift_end,
             l.id as listing_id, l.type, l.area_name, l.city, l.country_code,
-            l.event_date, l.time_zone,
+            l.event_date::text as event_date, l.time_zone,
             rt.table_name, rt.place_name as public_place_name,
             requester.public_code as requester_public_code,
             requester.gender as requester_gender,

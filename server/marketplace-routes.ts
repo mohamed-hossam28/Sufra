@@ -30,6 +30,7 @@ import {
   SunsetResolutionError,
   type SunsetLookupInput,
 } from "./sunset-service";
+import { getDashboardAreaOptions, getPublishedTotals } from "./dashboard-service";
 
 interface MarketplaceDependencies extends AccountRouteDependencies {
   pool: Pool;
@@ -88,6 +89,35 @@ const baseListingSchema = z.object({
   countryCode: z.string().trim().regex(/^[a-zA-Z]{2}$/),
   eventDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   timeZone: z.string().trim().min(1).max(100),
+});
+
+const dashboardEventDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((value) => {
+    const [year, month, day] = value.split("-").map(Number);
+    if (year < 1900) return false;
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return date.toISOString().slice(0, 10) === value;
+  }, "Choose a valid event-local date.");
+
+const dashboardAreaOptionsQuerySchema = z.object({
+  eventDate: dashboardEventDateSchema.optional(),
+  countryCode: z.string().regex(/^[a-zA-Z]{2}$/).transform((value) => value.toUpperCase()),
+}).strict();
+
+const dashboardTotalsQuerySchema = z.object({
+  eventDate: dashboardEventDateSchema.optional(),
+  countryCode: z.string().regex(/^[a-zA-Z]{2}$/).transform((value) => value.toUpperCase()).optional(),
+  areaPlaceIds: z.array(z.string().trim().min(1).max(200)).max(100),
+}).strict().superRefine((value, context) => {
+  if (value.areaPlaceIds.length > 0 && !value.countryCode) {
+    context.addIssue({
+      code: "custom",
+      path: ["countryCode"],
+      message: "A country code is required when filtering areas.",
+    });
+  }
 });
 
 const seatOfferSchema = baseListingSchema.extend({
@@ -235,6 +265,50 @@ function internalEndTimeAfter(time: string, minutes = 60): string {
 
 export function createListingsRouter(dependencies: MarketplaceDependencies) {
   const router = Router();
+
+  router.get("/dashboard-areas", async (request, response) => {
+    const parsed = dashboardAreaOptionsQuerySchema.safeParse({
+      eventDate: request.query.eventDate,
+      countryCode: request.query.countryCode,
+    });
+    if (!parsed.success) {
+      return sendValidationError(response, "Choose a valid country and optional event-local date.");
+    }
+    try {
+      const areas = await getDashboardAreaOptions(dependencies.pool, parsed.data);
+      response.set("Cache-Control", "no-store").json({ areas });
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
+
+  router.get("/dashboard-totals", async (request, response) => {
+    const rawAreaIds = request.query.areaPlaceId;
+    const areaPlaceIds = rawAreaIds === undefined
+      ? []
+      : Array.isArray(rawAreaIds)
+        ? rawAreaIds
+        : [rawAreaIds];
+    const parsed = dashboardTotalsQuerySchema.safeParse({
+      eventDate: request.query.eventDate,
+      countryCode: request.query.countryCode,
+      areaPlaceIds,
+    });
+    if (!parsed.success) {
+      return sendValidationError(response, "Choose a valid event-local date, country, and area filter.");
+    }
+    try {
+      const totals = await getPublishedTotals(dependencies.pool, parsed.data);
+      response.set("Cache-Control", "no-store").json({
+        eventDate: parsed.data.eventDate ?? null,
+        countryCode: parsed.data.countryCode ?? null,
+        areaPlaceIds: parsed.data.areaPlaceIds,
+        totals,
+      });
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
 
   router.get("/", async (request, response) => {
     try {
