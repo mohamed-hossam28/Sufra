@@ -76,6 +76,38 @@ export interface MarketplaceListing {
   longitude: number | null;
   expected_walk_in_count: number | null;
   service_status: RahmanServiceStatus | null;
+  volunteer_role_count?: number;
+  open_volunteer_slots?: number;
+}
+
+export type VolunteerRoleDisplayStatus = "open" | "full" | "closed" | "cutoff_passed";
+
+export interface VolunteerRole {
+  id: string;
+  listing_id: string;
+  title: string;
+  duties: string;
+  shift_start: string;
+  shift_end: string;
+  shift_start_at: string;
+  shift_end_at: string;
+  slot_capacity: number;
+  confirmed_count: number;
+  held_count: number;
+  available_slots: number;
+  status: "open" | "closed";
+  display_status: VolunteerRoleDisplayStatus;
+  event_date: string;
+  time_zone: string;
+  listing_status: string;
+}
+
+export interface VolunteerRoleInput {
+  title: string;
+  duties: string;
+  shiftStart: string;
+  shiftEnd: string;
+  slotCapacity: number;
 }
 
 export interface MarketplaceBooking {
@@ -94,6 +126,13 @@ export interface MarketplaceBooking {
   rating_eligible_at: string;
   late_cancelled: boolean;
   listing_id: string;
+  volunteer_role_id?: string | null;
+  volunteer_role_title?: string | null;
+  volunteer_role_duties?: string | null;
+  volunteer_shift_start?: string | null;
+  volunteer_shift_end?: string | null;
+  table_name?: string | null;
+  public_place_name?: string | null;
   type?: OfferKind;
   listing_status?: string;
   area_name?: string;
@@ -140,6 +179,7 @@ export interface RahmanTableInput extends OfferBaseInput {
   latitude: number;
   longitude: number;
   expectedWalkInCount: number;
+  volunteerRoles?: VolunteerRoleInput[];
 }
 
 export interface ResolvedExactLocation {
@@ -200,7 +240,7 @@ export interface ReservationChatSummary {
   id: string;
   bookingId: string;
   listingId: string;
-  listingType: "seat" | "meal";
+  listingType: "seat" | "meal" | "volunteer";
   bookingStatus: string;
   areaName: string;
   city: string;
@@ -210,6 +250,9 @@ export interface ReservationChatSummary {
   startTime: string;
   endTime: string;
   heldQuantity: number;
+  volunteerRoleTitle: string | null;
+  tableName: string | null;
+  publicPlaceName: string | null;
   viewerRole: "host" | "guest";
   counterpartPublicCode: string;
   canSend: boolean;

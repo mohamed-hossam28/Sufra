@@ -14,6 +14,8 @@ import type {
   SeatOfferInput,
   ParticipationEligibility,
   ProfileInput,
+  VolunteerRole,
+  VolunteerRoleInput,
 } from "./account";
 
 export class ApiError extends Error {
@@ -112,6 +114,34 @@ export function getPublicRahmanTable(listingId: string): Promise<{ listing: Mark
   return request(`/api/listings/${encodeURIComponent(listingId)}`);
 }
 
+export function getVolunteerRoles(listingId: string): Promise<{ roles: VolunteerRole[] }> {
+  return request(`/api/listings/${encodeURIComponent(listingId)}/volunteer-roles`);
+}
+
+export function createVolunteerRole(
+  listingId: string,
+  input: VolunteerRoleInput,
+): Promise<{ id: string }> {
+  return request(`/api/listings/${encodeURIComponent(listingId)}/volunteer-roles`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updateVolunteerRole(
+  listingId: string,
+  roleId: string,
+  input: { status?: "open" | "closed"; slotCapacity?: number },
+): Promise<{ updated: true }> {
+  return request(
+    `/api/listings/${encodeURIComponent(listingId)}/volunteer-roles/${encodeURIComponent(roleId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
 export function getMyListings(): Promise<{ listings: MarketplaceListing[] }> {
   return request("/api/listings/mine");
 }
@@ -207,7 +237,14 @@ export function cancelListing(listingId: string): Promise<{ cancelled: true }> {
 
 export function requestBooking(
   listingId: string,
-  input: { quantity: number; groupAdults: number; groupChildren: number; note: string },
+  input: {
+    quantity: number;
+    groupAdults: number;
+    groupChildren: number;
+    note: string;
+    volunteerRoleId?: string;
+    confirmVolunteerRole?: boolean;
+  },
 ): Promise<{ id: string; status: BookingStatus; expiresAt: string; heldQuantity: number }> {
   return request(`/api/listings/${encodeURIComponent(listingId)}/bookings`, {
     method: "POST",

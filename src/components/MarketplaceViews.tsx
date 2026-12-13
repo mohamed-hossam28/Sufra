@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link } from "wouter";
 import type {
@@ -10,6 +10,7 @@ import type {
   OfferAudience,
   SeatOfferInput,
   RahmanTableInput,
+  VolunteerRoleInput,
 } from "../lib/account";
 import {
   ApiError,
@@ -24,6 +25,7 @@ import {
 } from "../lib/api";
 import { RahmanPlacePicker as GeocodedRahmanPlacePicker } from "./RahmanPlacePicker";
 import { RahmanPinMap } from "./RahmanPinMap";
+import { VOLUNTEER_ROLE_EXAMPLES } from "./RahmanVolunteerRoles";
 
 export type Language = "en" | "ar";
 
@@ -35,6 +37,20 @@ const copy = {
     seat: "Iftar seats",
     meal: "Extra meals",
     rahman: "Rahman table",
+    volunteer: "Volunteer role",
+    askForVolunteers: "Need volunteers for this table?",
+    askForVolunteersHint: "Specify the roles, duties, shift times, and number of volunteers needed. Walk-in guest estimates stay separate.",
+    volunteerExamplesLabel: "Quick role examples",
+    addVolunteerRole: "+ Add another volunteer role",
+    removeVolunteerRole: "Remove role",
+    roleTitleLabel: "Role title",
+    roleTitlePlaceholder: "Example: Food distribution",
+    roleDutiesLabel: "Role duties",
+    roleDutiesPlaceholder: "Describe what volunteers in this role will help with…",
+    roleSlotsLabel: "Volunteers needed",
+    shiftStartLabel: "Shift start",
+    shiftEndLabel: "Shift end",
+    volunteerRoleRequiredError: "Add at least one volunteer role with title, duties, valid shift times, and volunteer count.",
     rahmanUpcoming: "Upcoming",
     rahmanServing: "Serving now",
     rahmanFull: "At capacity",
@@ -178,6 +194,20 @@ const copy = {
     seat: "مقاعد إفطار",
     meal: "وجبات إضافية",
     rahman: "مائدة رحمن",
+    volunteer: "دور تطوع",
+    askForVolunteers: "هل تحتاج متطوعين لهذه المائدة؟",
+    askForVolunteersHint: "حدد الأدوار والمهام ومواعيد المناوبة وعدد المتطوعين المطلوب. يبقى عدد الزوار المتوقع مستقلاً عن التطوع.",
+    volunteerExamplesLabel: "أمثلة سريعة للأدوار",
+    addVolunteerRole: "+ إضافة دور تطوع آخر",
+    removeVolunteerRole: "حذف الدور",
+    roleTitleLabel: "اسم الدور",
+    roleTitlePlaceholder: "مثال: توزيع الوجبات",
+    roleDutiesLabel: "مهام الدور",
+    roleDutiesPlaceholder: "اشرح ما سيساعد فيه المتطوعون في هذا الدور…",
+    roleSlotsLabel: "عدد المتطوعين المطلوب",
+    shiftStartLabel: "بداية المناوبة",
+    shiftEndLabel: "نهاية المناوبة",
+    volunteerRoleRequiredError: "أضف دور تطوع واحداً على الأقل مع الاسم والمهام وموعد المناوبة وعدد المتطوعين.",
     rahmanUpcoming: "قادمة",
     rahmanServing: "التقديم جارٍ",
     rahmanFull: "اكتمل العدد",
@@ -821,13 +851,25 @@ export function MyBookingsView({
                   <div className="juice-req-top">
                     <div className="juice-req-heading">
                       <span
-                        className={`juice-type-badge ${booking.type === "seat" ? "juice-type-seats" : "juice-type-meals"}`}
+                        className={`juice-type-badge ${
+                          booking.type === "seat"
+                            ? "juice-type-seats"
+                            : booking.volunteer_role_id || booking.type === "rahman"
+                              ? "juice-type-rahman"
+                              : "juice-type-meals"
+                        }`}
                         style={{ position: "static" }}
                       >
-                        {booking.type === "seat" ? t.seat : t.meal}
+                        {booking.type === "seat"
+                          ? t.seat
+                          : booking.volunteer_role_id || booking.type === "rahman"
+                            ? t.volunteer
+                            : t.meal}
                       </span>
                       <strong>
-                        {booking.area_name}, {booking.city}
+                        {booking.volunteer_role_title
+                          ? `${booking.volunteer_role_title}${booking.table_name ? ` · ${booking.table_name}` : ""}`
+                          : `${booking.area_name}, ${booking.city}`}
                       </strong>
                     </div>
                     <span className={`juice-status-pill ${statusPillClass(booking.status)}`}>
@@ -836,16 +878,20 @@ export function MyBookingsView({
                   </div>
 
                   <div className="juice-req-meta">
-                    {(booking.type && booking.time_zone
-                      ? formatEventWindow(booking.type, booking.start_at, booking.time_zone, language)
-                      : formatDateTime(booking.start_at, booking.time_zone, language))} · {t.requestedLabel}:{" "}
+                    {booking.volunteer_shift_start && booking.volunteer_shift_end
+                      ? `${formatEventDate(booking.event_date || "", language)} · ${booking.volunteer_shift_start.slice(0, 5)}–${booking.volunteer_shift_end.slice(0, 5)}`
+                      : booking.type && booking.time_zone
+                        ? formatEventWindow(booking.type, booking.start_at, booking.time_zone, language)
+                        : formatDateTime(booking.start_at, booking.time_zone, language)} · {t.requestedLabel}:{" "}
                     {booking.requested_quantity} · {t.heldLabel}: {booking.held_quantity}
                     {booking.counteroffer_quantity !== null
                       ? ` · ${t.counterofferedLabel}: ${booking.counteroffer_quantity}`
                       : ""}
                   </div>
                   <div className="juice-req-meta">
-                    {t.groupLabel}: {booking.group_adults} {t.adults}, {booking.group_children} {t.children}
+                    {booking.volunteer_role_id
+                      ? `${booking.area_name}, ${booking.city}`
+                      : `${t.groupLabel}: ${booking.group_adults} ${t.adults}, ${booking.group_children} ${t.children}`}
                     {["pending", "counteroffered"].includes(booking.status)
                       ? ` · ${t.expiresLabel}: ${formatDateTime(booking.expires_at, booking.time_zone, language)}`
                       : ""}
@@ -992,125 +1038,165 @@ export function HostInboxView({
       ) : (
         <div className="juice-panel">
           <div className="juice-req-list">
-            {inbox.map((booking) => {
-              const maxCounter = Math.max(1, booking.held_quantity - 1);
-              const counterValue = counterDrafts[booking.id] ?? maxCounter;
-              const canCancel = booking.status === "confirmed";
-              return (
-                <div className="juice-req-card" key={booking.id} data-testid={`inbox-card-${booking.id}`}>
-                  <div className="juice-req-top">
-                    <div className="juice-req-heading">
-                      <strong className="code-ltr">{booking.requester_public_code}</strong>
-                      <span className="juice-req-meta">
-                        · {t.profileLabel}: {profileLabel(booking.requester_gender, t)} ·{" "}
-                        {profileLabel(booking.requester_profile_status, t)}
-                      </span>
-                    </div>
-                    <span className={`juice-status-pill ${statusPillClass(booking.status)}`}>
-                      {t.status[booking.status]}
-                    </span>
-                  </div>
+            {(() => {
+              const sortedInbox = [...inbox].sort((a, b) => {
+                const aVol = a.volunteer_role_id ? 1 : 0;
+                const bVol = b.volunteer_role_id ? 1 : 0;
+                if (aVol !== bVol) return bVol - aVol;
+                if (aVol && bVol) {
+                  const keyA = `${a.listing_id}:${a.volunteer_shift_start ?? ""}:${a.volunteer_role_title ?? ""}`;
+                  const keyB = `${b.listing_id}:${b.volunteer_shift_start ?? ""}:${b.volunteer_role_title ?? ""}`;
+                  if (keyA !== keyB) return keyA.localeCompare(keyB);
+                }
+                return new Date(b.requested_at).getTime() - new Date(a.requested_at).getTime();
+              });
+              let lastGroupKey = "";
+              return sortedInbox.map((booking) => {
+                const groupKey = booking.volunteer_role_id
+                  ? `${booking.listing_id}:${booking.volunteer_role_id}:${booking.volunteer_shift_start ?? ""}-${booking.volunteer_shift_end ?? ""}`
+                  : "";
+                const showGroupHeader = Boolean(groupKey) && groupKey !== lastGroupKey;
+                if (groupKey) lastGroupKey = groupKey;
+                const maxCounter = Math.max(1, booking.held_quantity - 1);
+                const counterValue = counterDrafts[booking.id] ?? maxCounter;
+                const canCancel = booking.status === "confirmed";
+                return (
+                  <Fragment key={booking.id}>
+                    {showGroupHeader && (
+                      <div className="rahman-inbox-group-header" data-testid={`inbox-role-group-${booking.volunteer_role_id}`}>
+                        <strong>
+                          {booking.volunteer_role_title || t.volunteer}
+                          {booking.table_name ? ` · ${booking.table_name}` : ""}
+                        </strong>
+                        <span>
+                          {booking.volunteer_shift_start && booking.volunteer_shift_end
+                            ? `${booking.volunteer_shift_start.slice(0, 5)}–${booking.volunteer_shift_end.slice(0, 5)}`
+                            : ""}
+                        </span>
+                      </div>
+                    )}
+                    <div className="juice-req-card" data-testid={`inbox-card-${booking.id}`}>
+                      <div className="juice-req-top">
+                        <div className="juice-req-heading">
+                          <strong className="code-ltr">{booking.requester_public_code}</strong>
+                          <span className="juice-req-meta">
+                            · {t.profileLabel}: {profileLabel(booking.requester_gender, t)} ·{" "}
+                            {profileLabel(booking.requester_profile_status, t)}
+                          </span>
+                        </div>
+                        <span className={`juice-status-pill ${statusPillClass(booking.status)}`}>
+                          {t.status[booking.status]}
+                        </span>
+                      </div>
 
-                  <div className="juice-req-meta">
-                    {booking.type === "seat" ? t.seat : t.meal} · {booking.area_name}, {booking.city} ·{" "}
-                    {booking.type && booking.time_zone
-                      ? formatEventWindow(booking.type, booking.start_at, booking.time_zone, language)
-                      : formatDateTime(booking.start_at, booking.time_zone, language)}
-                  </div>
-                  <div className="juice-req-meta">
-                    {t.requestedLabel}: {booking.requested_quantity} · {t.heldLabel}: {booking.held_quantity} ·{" "}
-                    {t.groupLabel}: {booking.group_adults} {t.adults}, {booking.group_children} {t.children}
-                    {["pending", "counteroffered"].includes(booking.status)
-                      ? ` · ${t.expiresLabel}: ${formatDateTime(booking.expires_at, booking.time_zone, language)}`
-                      : ""}
-                  </div>
-                  {booking.request_note && <div className="juice-req-note">{booking.request_note}</div>}
+                      <div className="juice-req-meta">
+                        {booking.volunteer_role_id
+                          ? `${t.volunteer}: ${booking.volunteer_role_title ?? ""} · ${booking.table_name || booking.area_name}`
+                          : `${booking.type === "seat" ? t.seat : t.meal} · ${booking.area_name}, ${booking.city}`}{" "}
+                        ·{" "}
+                        {booking.volunteer_shift_start && booking.volunteer_shift_end
+                          ? `${booking.volunteer_shift_start.slice(0, 5)}–${booking.volunteer_shift_end.slice(0, 5)}`
+                          : booking.type && booking.time_zone
+                            ? formatEventWindow(booking.type, booking.start_at, booking.time_zone, language)
+                            : formatDateTime(booking.start_at, booking.time_zone, language)}
+                      </div>
+                      <div className="juice-req-meta">
+                        {t.requestedLabel}: {booking.requested_quantity} · {t.heldLabel}: {booking.held_quantity}
+                        {!booking.volunteer_role_id &&
+                          ` · ${t.groupLabel}: ${booking.group_adults} ${t.adults}, ${booking.group_children} ${t.children}`}
+                        {["pending", "counteroffered"].includes(booking.status)
+                          ? ` · ${t.expiresLabel}: ${formatDateTime(booking.expires_at, booking.time_zone, language)}`
+                          : ""}
+                      </div>
+                      {booking.request_note && <div className="juice-req-note">{booking.request_note}</div>}
 
-                  <div className="juice-req-actions">
-                    {booking.status === "pending" && (
-                      <>
-                        <button
-                          type="button"
-                          className="juice-btn-sm juice-btn-sm-forest"
-                          disabled={busyId === booking.id}
-                          onClick={() => runHostAction(booking.id, "accept")}
-                        >
-                          {t.accept}
-                        </button>
-                        {booking.held_quantity > 1 && (
-                          <div className="juice-counter-group">
-                            <label className="sr-only" htmlFor={`counter-${booking.id}`}>
-                              {t.counterQty}
-                            </label>
-                            <input
-                              id={`counter-${booking.id}`}
-                              type="number"
-                              min={1}
-                              max={maxCounter}
-                              value={counterValue}
-                              onChange={(event) =>
-                                setCounterDrafts((prev) => ({
-                                  ...prev,
-                                  [booking.id]: Math.max(
-                                    1,
-                                    Math.min(maxCounter, Number(event.target.value) || 1),
-                                  ),
-                                }))
-                              }
-                            />
+                      <div className="juice-req-actions">
+                        {booking.status === "pending" && (
+                          <>
                             <button
                               type="button"
-                              className="juice-btn-sm juice-btn-sm-amber"
+                              className="juice-btn-sm juice-btn-sm-forest"
                               disabled={busyId === booking.id}
-                              onClick={() => runHostAction(booking.id, "counteroffer", counterValue)}
+                              onClick={() => runHostAction(booking.id, "accept")}
                             >
-                              {t.offerFewer}
+                              {t.accept}
                             </button>
-                          </div>
+                            {!booking.volunteer_role_id && booking.held_quantity > 1 && (
+                              <div className="juice-counter-group">
+                                <label className="sr-only" htmlFor={`counter-${booking.id}`}>
+                                  {t.counterQty}
+                                </label>
+                                <input
+                                  id={`counter-${booking.id}`}
+                                  type="number"
+                                  min={1}
+                                  max={maxCounter}
+                                  value={counterValue}
+                                  onChange={(event) =>
+                                    setCounterDrafts((prev) => ({
+                                      ...prev,
+                                      [booking.id]: Math.max(
+                                        1,
+                                        Math.min(maxCounter, Number(event.target.value) || 1),
+                                      ),
+                                    }))
+                                  }
+                                />
+                                <button
+                                  type="button"
+                                  className="juice-btn-sm juice-btn-sm-amber"
+                                  disabled={busyId === booking.id}
+                                  onClick={() => runHostAction(booking.id, "counteroffer", counterValue)}
+                                >
+                                  {t.offerFewer}
+                                </button>
+                              </div>
+                            )}
+                            <button
+                              type="button"
+                              className="juice-btn-sm juice-btn-sm-outline"
+                              disabled={busyId === booking.id}
+                              onClick={() => runHostAction(booking.id, "decline")}
+                            >
+                              {t.decline}
+                            </button>
+                          </>
                         )}
-                        <button
-                          type="button"
-                          className="juice-btn-sm juice-btn-sm-outline"
-                          disabled={busyId === booking.id}
-                          onClick={() => runHostAction(booking.id, "decline")}
-                        >
-                          {t.decline}
-                        </button>
-                      </>
-                    )}
-                    {booking.status === "counteroffered" && (
-                      <button
-                        type="button"
-                        className="juice-btn-sm juice-btn-sm-outline"
-                        disabled={busyId === booking.id}
-                        onClick={() => runHostAction(booking.id, "decline")}
-                      >
-                        {t.decline}
-                      </button>
-                    )}
-                    {booking.chat_id && (
-                      <button
-                        type="button"
-                        className="juice-btn-sm juice-btn-sm-forest"
-                        onClick={() => onOpenChat(booking.chat_id as string)}
-                      >
-                        {t.openChat}
-                      </button>
-                    )}
-                    {canCancel && (
-                      <button
-                        type="button"
-                        className="juice-btn-sm juice-btn-sm-danger"
-                        disabled={busyId === booking.id}
-                        onClick={() => runHostAction(booking.id, "cancel")}
-                      >
-                        {t.cancelBooking}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                        {booking.status === "counteroffered" && (
+                          <button
+                            type="button"
+                            className="juice-btn-sm juice-btn-sm-outline"
+                            disabled={busyId === booking.id}
+                            onClick={() => runHostAction(booking.id, "decline")}
+                          >
+                            {t.decline}
+                          </button>
+                        )}
+                        {booking.chat_id && (
+                          <button
+                            type="button"
+                            className="juice-btn-sm juice-btn-sm-forest"
+                            onClick={() => onOpenChat(booking.chat_id as string)}
+                          >
+                            {t.openChat}
+                          </button>
+                        )}
+                        {canCancel && (
+                          <button
+                            type="button"
+                            className="juice-btn-sm juice-btn-sm-danger"
+                            disabled={busyId === booking.id}
+                            onClick={() => runHostAction(booking.id, "cancel")}
+                          >
+                            {t.cancelBooking}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </Fragment>
+                );
+              });
+            })()}
           </div>
         </div>
       )}
@@ -1163,8 +1249,77 @@ export function PublishOfferView({
   const [exactLatitude, setExactLatitude] = useState<number | null>(null);
   const [exactLongitude, setExactLongitude] = useState<number | null>(null);
   const [expectedWalkInCount, setExpectedWalkInCount] = useState(40);
+  const [askForVolunteers, setAskForVolunteers] = useState(false);
+  const [volunteerRoleDrafts, setVolunteerRoleDrafts] = useState<
+    Array<VolunteerRoleInput & { id: string }>
+  >([
+    {
+      id: "draft-1",
+      title: "",
+      duties: "",
+      shiftStart: "17:30",
+      shiftEnd: "19:30",
+      slotCapacity: 3,
+    },
+  ]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const publishErrorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!error) return;
+    publishErrorRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    publishErrorRef.current?.focus({ preventScroll: true });
+  }, [error]);
+
+  function addEmptyRoleDraft() {
+    setVolunteerRoleDrafts((prev) => [
+      ...prev,
+      {
+        id: `draft-${Date.now()}-${prev.length + 1}`,
+        title: "",
+        duties: "",
+        shiftStart: "17:30",
+        shiftEnd: "19:30",
+        slotCapacity: 3,
+      },
+    ]);
+  }
+
+  function applyRoleExample(exampleId: string) {
+    const example = VOLUNTEER_ROLE_EXAMPLES.find((item) => item.id === exampleId);
+    if (!example) return;
+    setVolunteerRoleDrafts((prev) => {
+      const emptyIndex = prev.findIndex((draft) => !draft.title.trim() && !draft.duties.trim());
+      const filled = {
+        id: emptyIndex >= 0 ? prev[emptyIndex].id : `draft-${Date.now()}-${prev.length + 1}`,
+        title: example.title[language],
+        duties: example.duties[language],
+        shiftStart: example.shiftStart,
+        shiftEnd: example.shiftEnd,
+        slotCapacity: example.slotCapacity,
+      };
+      if (emptyIndex >= 0) {
+        return prev.map((draft, index) => (index === emptyIndex ? filled : draft));
+      }
+      return [...prev, filled];
+    });
+  }
+
+  function updateRoleDraft(
+    draftId: string,
+    patch: Partial<VolunteerRoleInput>,
+  ) {
+    setVolunteerRoleDrafts((prev) =>
+      prev.map((draft) => (draft.id === draftId ? { ...draft, ...patch } : draft)),
+    );
+  }
+
+  function removeRoleDraft(draftId: string) {
+    setVolunteerRoleDrafts((prev) =>
+      prev.length <= 1 ? prev : prev.filter((draft) => draft.id !== draftId),
+    );
+  }
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editCapacity, setEditCapacity] = useState(1);
@@ -1234,8 +1389,9 @@ export function PublishOfferView({
 
   async function handlePublish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setSubmitting(true);
     setError("");
+    if (!event.currentTarget.reportValidity()) return;
+    setSubmitting(true);
     try {
       const normalizedArea = areaName.trim();
       const normalizedCity = city.trim();
@@ -1264,6 +1420,29 @@ export function PublishOfferView({
           if (!placeSelected || !publicPlaceName.trim() || exactLatitude === null || exactLongitude === null) {
             throw new Error(language === "ar" ? "اختر مكاناً عاماً وحدد الدبوس على الخريطة." : "Choose a public place and set its exact map pin.");
           }
+          let volunteerRoles: VolunteerRoleInput[] | undefined;
+          if (askForVolunteers) {
+            const prepared = volunteerRoleDrafts.map((draft) => ({
+              title: draft.title.trim(),
+              duties: draft.duties.trim(),
+              shiftStart: draft.shiftStart,
+              shiftEnd: draft.shiftEnd,
+              slotCapacity: draft.slotCapacity,
+            }));
+            if (
+              prepared.length === 0 ||
+              prepared.some(
+                (role) =>
+                  !role.title ||
+                  !role.duties ||
+                  role.slotCapacity < 1 ||
+                  role.shiftEnd <= role.shiftStart,
+              )
+            ) {
+              throw new Error(t.volunteerRoleRequiredError);
+            }
+            volunteerRoles = prepared;
+          }
           const input: RahmanTableInput = {
             ...base,
             tableName: tableName.trim(),
@@ -1272,6 +1451,7 @@ export function PublishOfferView({
             latitude: exactLatitude,
             longitude: exactLongitude,
             expectedWalkInCount,
+            ...(volunteerRoles ? { volunteerRoles } : {}),
           };
           await publishRahmanTable(input);
         } else {
@@ -1291,6 +1471,19 @@ export function PublishOfferView({
       setFoodDetails("");
       setDietaryDetails("");
       setAllergens("");
+      setTableName("");
+      setTableDescription("");
+      setAskForVolunteers(false);
+      setVolunteerRoleDrafts([
+        {
+          id: `draft-${Date.now()}`,
+          title: "",
+          duties: "",
+          shiftStart: "17:30",
+          shiftEnd: "19:30",
+          slotCapacity: 3,
+        },
+      ]);
       await onRefresh();
       onToast(t.publishedToast);
     } catch (caught) {
@@ -1378,6 +1571,7 @@ export function PublishOfferView({
         <form
           className="juice-panel"
           onSubmit={handlePublish}
+          noValidate
           onInvalidCapture={(event) => {
             const target = event.target as HTMLInputElement | HTMLTextAreaElement;
             setError(
@@ -1416,7 +1610,13 @@ export function PublishOfferView({
           </div>
 
           {error && (
-            <div className="form-error" role="alert" style={{ marginBottom: 16 }}>
+            <div
+              ref={publishErrorRef}
+              className="form-error"
+              role="alert"
+              tabIndex={-1}
+              style={{ marginBottom: 16 }}
+            >
               {error}
             </div>
           )}
@@ -1645,6 +1845,144 @@ export function PublishOfferView({
                 onChange={(event) => setTableDescription(event.target.value)}
               />
             </div>
+
+            <section className="rahman-publish-volunteers" aria-label={t.askForVolunteers}>
+              <label className="rahman-confirm-check">
+                <input
+                  type="checkbox"
+                  checked={askForVolunteers}
+                  onChange={(event) => setAskForVolunteers(event.target.checked)}
+                />
+                <span>
+                  <strong>{t.askForVolunteers}</strong>
+                  <small className="rahman-publish-volunteers-hint">{t.askForVolunteersHint}</small>
+                </span>
+              </label>
+
+              {askForVolunteers && (
+                <div className="rahman-publish-volunteers-body" data-testid="publish-volunteer-roles-builder">
+                  <div className="rahman-role-examples">
+                    <span className="rahman-role-examples-label">{t.volunteerExamplesLabel}:</span>
+                    <div className="rahman-role-example-chips">
+                      {VOLUNTEER_ROLE_EXAMPLES.map((example) => (
+                        <button
+                          key={example.id}
+                          type="button"
+                          className="juice-example-button"
+                          onClick={() => applyRoleExample(example.id)}
+                        >
+                          {example.title[language]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {volunteerRoleDrafts.map((draft, index) => (
+                    <div key={draft.id} className="rahman-role-draft">
+                      <div className="juice-req-top">
+                        <strong>
+                          {t.volunteer} #{index + 1}
+                        </strong>
+                        {volunteerRoleDrafts.length > 1 && (
+                          <button
+                            type="button"
+                            className="juice-btn-sm juice-btn-sm-outline"
+                            onClick={() => removeRoleDraft(draft.id)}
+                          >
+                            {t.removeVolunteerRole}
+                          </button>
+                        )}
+                      </div>
+                      <div className="juice-inline-fields">
+                        <div className="juice-form-field">
+                          <label htmlFor={`pub-vol-title-${draft.id}`}>{t.roleTitleLabel}</label>
+                          <input
+                            id={`pub-vol-title-${draft.id}`}
+                            type="text"
+                            required
+                            maxLength={100}
+                            placeholder={t.roleTitlePlaceholder}
+                            value={draft.title}
+                            onChange={(event) =>
+                              updateRoleDraft(draft.id, { title: event.target.value })
+                            }
+                          />
+                        </div>
+                        <div className="juice-form-field">
+                          <label htmlFor={`pub-vol-slots-${draft.id}`}>{t.roleSlotsLabel}</label>
+                          <input
+                            id={`pub-vol-slots-${draft.id}`}
+                            type="number"
+                            required
+                            min={1}
+                            max={100}
+                            value={draft.slotCapacity}
+                            onChange={(event) =>
+                              updateRoleDraft(draft.id, {
+                                slotCapacity: Math.min(
+                                  100,
+                                  Math.max(1, Number(event.target.value) || 1),
+                                ),
+                              })
+                            }
+                          />
+                        </div>
+                      </div>
+                      <div className="juice-inline-fields">
+                        <div className="juice-form-field">
+                          <label htmlFor={`pub-vol-start-${draft.id}`}>{t.shiftStartLabel}</label>
+                          <input
+                            id={`pub-vol-start-${draft.id}`}
+                            type="time"
+                            required
+                            value={draft.shiftStart}
+                            onChange={(event) =>
+                              updateRoleDraft(draft.id, { shiftStart: event.target.value })
+                            }
+                          />
+                        </div>
+                        <div className="juice-form-field">
+                          <label htmlFor={`pub-vol-end-${draft.id}`}>{t.shiftEndLabel}</label>
+                          <input
+                            id={`pub-vol-end-${draft.id}`}
+                            type="time"
+                            required
+                            value={draft.shiftEnd}
+                            onChange={(event) =>
+                              updateRoleDraft(draft.id, { shiftEnd: event.target.value })
+                            }
+                          />
+                        </div>
+                      </div>
+                      <div className="juice-form-field" style={{ marginBottom: 0 }}>
+                        <label htmlFor={`pub-vol-duties-${draft.id}`}>{t.roleDutiesLabel}</label>
+                        <textarea
+                          id={`pub-vol-duties-${draft.id}`}
+                          rows={2}
+                          required
+                          maxLength={1000}
+                          placeholder={t.roleDutiesPlaceholder}
+                          value={draft.duties}
+                          onChange={(event) =>
+                            updateRoleDraft(draft.id, { duties: event.target.value })
+                          }
+                        />
+                      </div>
+                    </div>
+                  ))}
+
+                  {volunteerRoleDrafts.length < 12 && (
+                    <button
+                      type="button"
+                      className="juice-btn-secondary"
+                      onClick={addEmptyRoleDraft}
+                    >
+                      {t.addVolunteerRole}
+                    </button>
+                  )}
+                </div>
+              )}
+            </section>
           </div>}
 
           {kind === "seat" && (
@@ -1787,6 +2125,13 @@ export function PublishOfferView({
                     {kind === "rahman" ? `${publicPlaceName || (language === "ar" ? "مكان عام" : "Public place")}${areaName ? `, ${areaName}` : ""}${city ? `, ${city}` : ""} · ${language === "ar" ? "موقع دقيق" : "Exact pin"}` : `${areaName || "Moqattam"}, ${city || "Cairo"} · ${kind === "seat" ? t.approxArea : t.pickup}`}
                   </span>
                   <span>{previewSchedule}</span>
+                  {kind === "rahman" && askForVolunteers && (
+                    <span className="rahman-volunteer-pill">
+                      {language === "ar"
+                        ? `متطوعون مطلوبون · ${volunteerRoleDrafts.reduce((sum, item) => sum + item.slotCapacity, 0)} مقاعد (${volunteerRoleDrafts.length} أدوار)`
+                        : `Volunteers needed · ${volunteerRoleDrafts.reduce((sum, item) => sum + item.slotCapacity, 0)} slots (${volunteerRoleDrafts.length} roles)`}
+                    </span>
+                  )}
                 </div>
                 {kind === "rahman" && (
                   exactLatitude !== null && exactLongitude !== null ? (

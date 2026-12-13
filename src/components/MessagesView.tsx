@@ -26,9 +26,13 @@ const copy = {
     selectThread: "Select a conversation to view messages and location details.",
     seat: "Iftar seats",
     meal: "Extra meals",
+    volunteer: "Volunteer shift",
     roleHostSeat: "You are the host",
     roleHostMeal: "You are the meal giver",
+    roleHostVolunteer: "You are the table organizer",
     roleGuest: "You are the guest",
+    roleVolunteer: "You are the volunteer",
+    publicTablePinNotice: "This Rahman table uses its public map pin. Coordinate arrival and duties in the messages below.",
     statusConfirmed: "Confirmed",
     statusCancelled: "Cancelled",
     readOnlyCancelled: "This booking was cancelled. Chat history remains readable, but sending and location access are disabled.",
@@ -101,9 +105,13 @@ const copy = {
     selectThread: "اختر محادثة لعرض الرسائل وتفاصيل الموقع.",
     seat: "مقاعد إفطار",
     meal: "وجبات إضافية",
+    volunteer: "مناوبة تطوع",
     roleHostSeat: "أنت المضيف",
     roleHostMeal: "أنت مقدّم الوجبة",
+    roleHostVolunteer: "أنت منظم المائدة",
     roleGuest: "أنت الضيف",
+    roleVolunteer: "أنت المتطوع",
+    publicTablePinNotice: "تستخدم مائدة الرحمن موقعها العام الدقيق على الخريطة. يمكنك التنسيق حول الوصول والمهام عبر الرسائل أدناه.",
     statusConfirmed: "مؤكّد",
     statusCancelled: "ملغى",
     readOnlyCancelled: "تم إلغاء هذا الحجز. يظل سجل المحادثة متاحاً للقراءة، لكن الإرسال وعرض الموقع معطّلان.",
@@ -539,9 +547,15 @@ export function MessagesView({
                     )}
                   </div>
                   <div className="juice-chat-list-meta">
-                    <span>{chat.listingType === "seat" ? t.seat : t.meal}</span>
+                    <span>
+                      {chat.listingType === "seat"
+                        ? t.seat
+                        : chat.listingType === "volunteer"
+                          ? chat.volunteerRoleTitle || t.volunteer
+                          : t.meal}
+                    </span>
                     <span>·</span>
-                    <span>{chat.areaName}, {chat.city}</span>
+                    <span>{chat.tableName || `${chat.areaName}, ${chat.city}`}</span>
                   </div>
                   <div className="juice-chat-list-foot">
                     <span>{chat.eventDate}</span>
@@ -593,20 +607,32 @@ export function MessagesView({
                         className={`juice-type-badge ${
                           detail.chat.listingType === "seat"
                             ? "juice-type-seats"
-                            : "juice-type-meals"
+                            : detail.chat.listingType === "volunteer"
+                              ? "juice-type-rahman"
+                              : "juice-type-meals"
                         }`}
                         style={{ position: "static" }}
                       >
-                        {detail.chat.listingType === "seat" ? t.seat : t.meal}
+                        {detail.chat.listingType === "seat"
+                          ? t.seat
+                          : detail.chat.listingType === "volunteer"
+                            ? t.volunteer
+                            : t.meal}
                       </span>
                     </div>
                     <p className="juice-chat-header-sub">
                       {detail.chat.viewerRole === "host"
                         ? detail.chat.listingType === "seat"
                           ? t.roleHostSeat
-                          : t.roleHostMeal
-                        : t.roleGuest}{" "}
-                      · {detail.chat.areaName}, {detail.chat.city} · {detail.chat.eventDate}
+                          : detail.chat.listingType === "volunteer"
+                            ? t.roleHostVolunteer
+                            : t.roleHostMeal
+                        : detail.chat.listingType === "volunteer"
+                          ? t.roleVolunteer
+                          : t.roleGuest}{" "}
+                      {detail.chat.volunteerRoleTitle ? `· ${detail.chat.volunteerRoleTitle} (${detail.chat.startTime}–${detail.chat.endTime}) ` : ""}
+                      · {detail.chat.tableName ? `${detail.chat.tableName}, ` : ""}
+                      {detail.chat.areaName}, {detail.chat.city} · {detail.chat.eventDate}
                     </p>
                   </div>
                   <span
@@ -629,11 +655,22 @@ export function MessagesView({
                 )}
 
                 <div className="juice-chat-messages">
+                  {detail.chat.listingType === "volunteer" && (
+                    <section className="juice-address-card juice-address-card-full" data-testid="volunteer-chat-public-pin-info">
+                      <strong>
+                        {detail.chat.tableName || t.volunteer}
+                        {detail.chat.publicPlaceName ? ` · ${detail.chat.publicPlaceName}` : ""}
+                      </strong>
+                      <p className="juice-address-card-muted">{t.publicTablePinNotice}</p>
+                    </section>
+                  )}
                   {/* Dedicated Shared-Location Card */}
                   <section
                     className="juice-address-card juice-address-card-full"
                     aria-label={t.locationCardTitle}
                     data-testid="chat-location-card"
+                    hidden={detail.chat.listingType === "volunteer"}
+                    style={detail.chat.listingType === "volunteer" ? { display: "none" } : undefined}
                   >
                     <div className="juice-address-card-top">
                       <strong>{t.locationCardTitle}</strong>

@@ -4,6 +4,7 @@ import { useAuth } from "@clerk/react";
 import type { MarketplaceListing } from "../lib/account";
 import { cancelListing, getMyListings, getPublicRahmanTable, updateRahmanServiceStatus } from "../lib/api";
 import { RahmanPinMap } from "./RahmanPinMap";
+import { RahmanVolunteerRoles } from "./RahmanVolunteerRoles";
 
 type Language = "en" | "ar";
 const messages = {
@@ -104,6 +105,7 @@ export function RahmanTableDetail({ language, setLanguage }: { language: Languag
             <RahmanMap listing={listing} language={language} />
             <div className="rahman-detail-facts"><div><span>{t.status}</span><strong>{statusText}</strong></div><div><span>{t.expected}</span><strong>{listing.expected_walk_in_count ?? "—"}</strong></div><div><span>{language === "ar" ? "الموعد المحلي" : "Local serving window"}</span><strong>{new Intl.DateTimeFormat(language === "ar" ? "ar-EG" : "en-US", { dateStyle: "full", timeZone: listing.time_zone }).format(new Date(listing.start_at))}<br />{new Intl.DateTimeFormat(language === "ar" ? "ar-EG" : "en-US", { timeZone: listing.time_zone, hour: "numeric", minute: "2-digit" }).format(new Date(listing.start_at))}–{new Intl.DateTimeFormat(language === "ar" ? "ar-EG" : "en-US", { timeZone: listing.time_zone, hour: "numeric", minute: "2-digit" }).format(new Date(listing.end_at))} · {listing.time_zone}</strong></div></div>
             <p className="rahman-description">{listing.table_description || listing.description}</p>
+            <RahmanVolunteerRoles listing={listing} isOwner={isOwner} language={language} />
             {isOwner && !["ended", "cancelled"].includes(status) && <section className="rahman-owner-actions" aria-label={t.status}>
               {actionError && <p role="alert" className="form-error">{actionError}</p>}
               {status !== "serving" && <button className="juice-btn-primary" disabled={actionBusy} onClick={() => void updateStatus("serving")}>{t.markServing}</button>}

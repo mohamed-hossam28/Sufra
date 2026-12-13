@@ -2355,3 +2355,187 @@ html[dir="rtl"] .juice-form-field select {
     grid-template-columns: 1fr;
   }
 }
+
+.rahman-volunteer-section {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rahman-volunteer-header h2 {
+  margin: 0 0 4px;
+  font-size: 22px;
+  color: var(--ink-primary);
+}
+
+.rahman-volunteer-header p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.rahman-roles-empty {
+  padding: 20px;
+  border-radius: 16px;
+  border: 1.5px dashed var(--border-soft);
+  text-align: center;
+  color: var(--ink-secondary);
+  font-size: 14px;
+}
+
+.rahman-roles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+}
+
+.rahman-role-card {
+  background: #ffffff;
+  border: 1.5px solid var(--border-soft);
+  border-radius: 18px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rahman-role-card.is-selected {
+  border-color: var(--forest);
+  box-shadow: 0 0 0 2px rgba(29, 92, 68, 0.14);
+}
+
+.rahman-role-card h3 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink-primary);
+}
+
+.rahman-role-shift {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--forest);
+}
+
+.rahman-role-duties {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.rahman-role-slots {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--bg-sidebar);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--forest);
+  margin-top: auto;
+}
+
+.rahman-my-application,
+.rahman-role-application,
+.rahman-role-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rahman-my-app-role {
+  margin: 4px 0 0;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.rahman-confirm-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 14px;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.rahman-confirm-check input[type="checkbox"] {
+  margin-top: 3px;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--forest);
+  flex-shrink: 0;
+}
+
+.rahman-publish-volunteers {
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1.5px solid var(--border-soft);
+  background: var(--bg-ground);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rahman-publish-volunteers-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+.rahman-publish-volunteers-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.rahman-role-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rahman-role-examples-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.rahman-role-example-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rahman-role-draft {
+  padding: 14px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid var(--border-soft);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rahman-inbox-group-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(29, 92, 68, 0.08);
+  color: var(--forest);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.rahman-volunteer-pill {
+  color: var(--forest);
+  font-weight: 600;
+}

@@ -40,6 +40,14 @@ export interface MealOfferInput extends ListingBaseInput {
   allergens: string;
 }
 
+export interface VolunteerRoleInput {
+  title: string;
+  duties: string;
+  shiftStart: string;
+  shiftEnd: string;
+  slotCapacity: number;
+}
+
 export interface RahmanTableInput extends Omit<ListingBaseInput, "startTime" | "endTime"> {
   tableName: string;
   description: string;
@@ -47,6 +55,7 @@ export interface RahmanTableInput extends Omit<ListingBaseInput, "startTime" | "
   latitude: number;
   longitude: number;
   expectedWalkInCount: number;
+  volunteerRoles?: VolunteerRoleInput[];
 }
 
 type Db = Pick<Pool, "connect">;
@@ -261,6 +270,28 @@ export async function createRahmanTable(
         schedule.endTime,
       ],
     );
+    if (input.volunteerRoles && input.volunteerRoles.length > 0) {
+      for (const role of input.volunteerRoles) {
+        await readStartAndEnd(client, {
+          ...input,
+          startTime: role.shiftStart,
+          endTime: role.shiftEnd,
+        });
+        await client.query(
+          `insert into volunteer_roles
+             (listing_id, title, duties, shift_start, shift_end, slot_capacity)
+           values ($1, $2, $3, $4, $5, $6)`,
+          [
+            id,
+            role.title,
+            role.duties,
+            role.shiftStart,
+            role.shiftEnd,
+            role.slotCapacity,
+          ],
+        );
+      }
+    }
     return { id };
   });
 }
@@ -294,7 +325,31 @@ const listingProjection = `
               when ((l.event_date + r.serving_end) at time zone l.time_zone) <= now() then 'ended'
               when ((l.event_date + r.serving_start) at time zone l.time_zone) > now() then 'upcoming'
               else r.service_status
-         end as service_status
+         end as service_status,
+         case when l.type <> 'rahman' then 0
+              else coalesce((
+                select count(*)::int from volunteer_roles vr where vr.listing_id = l.id
+              ), 0)
+         end as volunteer_role_count,
+         case when l.type <> 'rahman' then 0
+              else coalesce((
+                select sum(greatest(0, vr.slot_capacity - coalesce((
+                  select sum(b.held_quantity)::int
+                  from bookings b
+                  where b.volunteer_role_id = vr.id
+                    and (
+                      (b.status in ('pending', 'counteroffered')
+                        and b.expires_at > now() and b.cutoff_at > now())
+                      or b.status = 'confirmed'
+                    )
+                ), 0)))::int
+                from volunteer_roles vr
+                where vr.listing_id = l.id
+                  and vr.status = 'open'
+                  and l.status = 'published'
+                  and ((l.event_date + vr.shift_start) at time zone l.time_zone) > now()
+              ), 0)
+         end as open_volunteer_slots
   from listing_registry l
   join accounts owner on owner.id = l.owner_account_id
   left join seat_offers s on s.listing_id = l.id
@@ -329,6 +384,178 @@ export async function getPublicRahmanTable(pool: Pick<Pool, "query">, listingId:
     [listingId],
   );
   return result.rows[0] ?? null;
+}
+
+export async function getVolunteerRoles(pool: Pick<Pool, "query">, listingId: string) {
+  const result = await pool.query(
+    `select vr.id, vr.listing_id, vr.title, vr.duties,
+            vr.shift_start::text as shift_start,
+            vr.shift_end::text as shift_end,
+            ((l.event_date + vr.shift_start) at time zone l.time_zone) as shift_start_at,
+            ((l.event_date + vr.shift_end) at time zone l.time_zone) as shift_end_at,
+            vr.slot_capacity, vr.status,
+            l.event_date, l.time_zone, l.status as listing_status,
+            coalesce(stats.confirmed_count, 0)::int as confirmed_count,
+            coalesce(stats.held_count, 0)::int as held_count,
+            greatest(0, vr.slot_capacity - coalesce(stats.held_count, 0))::int as available_slots,
+            case
+              when l.status <> 'published' or vr.status <> 'open' then 'closed'
+              when ((l.event_date + vr.shift_start) at time zone l.time_zone) <= now() then 'cutoff_passed'
+              when greatest(0, vr.slot_capacity - coalesce(stats.held_count, 0)) <= 0 then 'full'
+              else 'open'
+            end as display_status
+     from volunteer_roles vr
+     join listing_registry l on l.id = vr.listing_id
+     join accounts owner on owner.id = l.owner_account_id
+     left join lateral (
+       select
+         count(*) filter (where b.status = 'confirmed')::int as confirmed_count,
+         coalesce(sum(b.held_quantity) filter (
+           where (b.status in ('pending', 'counteroffered')
+                  and b.expires_at > now() and b.cutoff_at > now())
+              or b.status = 'confirmed'
+         ), 0)::int as held_count
+       from bookings b
+       where b.volunteer_role_id = vr.id
+     ) stats on true
+     where vr.listing_id = $1
+       and l.type = 'rahman'
+       and l.status in ('published', 'cancelled')
+       and owner.account_status = 'active'
+     order by vr.shift_start asc, vr.created_at asc`,
+    [listingId],
+  );
+  return result.rows;
+}
+
+export async function createVolunteerRole(
+  pool: Db,
+  ownerAccountId: string,
+  listingId: string,
+  input: VolunteerRoleInput,
+): Promise<{ id: string }> {
+  return inTransaction(pool, async (client) => {
+    await assertEligibleOwner(client, ownerAccountId);
+    const listingResult = await client.query<{
+      id: string;
+      type: string;
+      status: string;
+      area_place_id: string;
+      area_name: string;
+      city: string;
+      country_code: string;
+      event_date: string;
+      time_zone: string;
+    }>(
+      `select id, type, status, area_place_id, area_name, city, country_code,
+              event_date::text as event_date, time_zone
+       from listing_registry
+       where id = $1 and owner_account_id = $2
+       for update`,
+      [listingId, ownerAccountId],
+    );
+    const listing = listingResult.rows[0];
+    if (!listing || listing.type !== "rahman") {
+      throw new ListingError("Rahman table not found.", 404, "listing_not_found");
+    }
+    if (listing.status !== "published") {
+      throw new ListingError(
+        "Volunteer roles can only be added to a published Rahman table.",
+        409,
+        "listing_not_editable",
+      );
+    }
+    await readStartAndEnd(client, {
+      areaPlaceId: listing.area_place_id,
+      areaName: listing.area_name,
+      city: listing.city,
+      countryCode: listing.country_code,
+      eventDate: listing.event_date,
+      timeZone: listing.time_zone,
+      startTime: input.shiftStart,
+      endTime: input.shiftEnd,
+    });
+    const inserted = await client.query<{ id: string }>(
+      `insert into volunteer_roles
+         (listing_id, title, duties, shift_start, shift_end, slot_capacity)
+       values ($1, $2, $3, $4, $5, $6)
+       returning id`,
+      [
+        listingId,
+        input.title,
+        input.duties,
+        input.shiftStart,
+        input.shiftEnd,
+        input.slotCapacity,
+      ],
+    );
+    const id = inserted.rows[0]?.id;
+    if (!id) throw new Error("Volunteer role insert returned no ID.");
+    await client.query("update listing_registry set updated_at = now() where id = $1", [listingId]);
+    return { id };
+  });
+}
+
+export async function updateVolunteerRole(
+  pool: Db,
+  ownerAccountId: string,
+  listingId: string,
+  roleId: string,
+  input: { status?: "open" | "closed"; slotCapacity?: number },
+): Promise<void> {
+  await inTransaction(pool, async (client) => {
+    await assertEligibleOwner(client, ownerAccountId);
+    const listingResult = await client.query<{ type: string; status: string }>(
+      `select type, status from listing_registry
+       where id = $1 and owner_account_id = $2 for update`,
+      [listingId, ownerAccountId],
+    );
+    const listing = listingResult.rows[0];
+    if (!listing || listing.type !== "rahman") {
+      throw new ListingError("Rahman table not found.", 404, "listing_not_found");
+    }
+    if (listing.status !== "published") {
+      throw new ListingError("Only published tables can update volunteer roles.", 409, "listing_not_editable");
+    }
+    const roleResult = await client.query<{ id: string; slot_capacity: number }>(
+      `select id, slot_capacity from volunteer_roles
+       where id = $1 and listing_id = $2 for update`,
+      [roleId, listingId],
+    );
+    if (!roleResult.rows[0]) {
+      throw new ListingError("Volunteer role not found on this Rahman table.", 404, "volunteer_role_not_found");
+    }
+    await expireDueForListing(client, listingId);
+    if (input.slotCapacity !== undefined) {
+      const committedResult = await client.query<{ committed: number }>(
+        `select coalesce(sum(held_quantity), 0)::int as committed
+         from bookings
+         where volunteer_role_id = $1 and (
+           (status in ('pending', 'counteroffered')
+             and expires_at > now() and cutoff_at > now())
+           or status = 'confirmed'
+         )`,
+        [roleId],
+      );
+      const committed = committedResult.rows[0]?.committed ?? 0;
+      if (input.slotCapacity < committed) {
+        throw new ListingError(
+          `Role capacity cannot be reduced below ${committed} active applications.`,
+          409,
+          "capacity_below_commitments",
+        );
+      }
+    }
+    await client.query(
+      `update volunteer_roles
+       set status = coalesce($3, status),
+           slot_capacity = coalesce($4, slot_capacity),
+           updated_at = now()
+       where id = $1 and listing_id = $2`,
+      [roleId, listingId, input.status ?? null, input.slotCapacity ?? null],
+    );
+    await client.query("update listing_registry set updated_at = now() where id = $1", [listingId]);
+  });
 }
 
 export async function getOwnerListings(pool: Pick<Pool, "query">, ownerAccountId: string) {
@@ -563,11 +790,19 @@ export async function getRequesterBookings(
                  then 0 else b.held_quantity end as held_quantity,
             b.counteroffer_quantity, b.group_adults, b.group_children, b.request_note,
             b.requested_at, b.expires_at, b.cutoff_at, b.start_at, b.rating_eligible_at,
-            b.late_cancelled, l.id as listing_id, l.type, l.status as listing_status,
+            b.late_cancelled, b.volunteer_role_id,
+            vr.title as volunteer_role_title,
+            vr.duties as volunteer_role_duties,
+            vr.shift_start::text as volunteer_shift_start,
+            vr.shift_end::text as volunteer_shift_end,
+            l.id as listing_id, l.type, l.status as listing_status,
             l.area_name, l.city, l.country_code, l.event_date, l.time_zone,
+            rt.table_name, rt.place_name as public_place_name,
             c.id as chat_id
      from bookings b
      join listing_registry l on l.id = b.listing_id
+     left join volunteer_roles vr on vr.id = b.volunteer_role_id
+     left join rahman_tables rt on rt.listing_id = l.id
      left join reservation_chats c on c.booking_id = b.id
      where b.requester_account_id = $1
      order by b.requested_at desc`,
@@ -590,9 +825,15 @@ export async function getHostInbox(
                       and (b.expires_at <= now() or b.cutoff_at <= now())
                  then 0 else b.held_quantity end as held_quantity,
             b.counteroffer_quantity, b.group_adults, b.group_children, b.request_note,
-            b.requested_at, b.expires_at, b.cutoff_at, b.start_at,
+            b.requested_at, b.expires_at, b.cutoff_at, b.start_at, b.rating_eligible_at,
+            b.volunteer_role_id,
+            vr.title as volunteer_role_title,
+            vr.duties as volunteer_role_duties,
+            vr.shift_start::text as volunteer_shift_start,
+            vr.shift_end::text as volunteer_shift_end,
             l.id as listing_id, l.type, l.area_name, l.city, l.country_code,
-            l.time_zone,
+            l.event_date, l.time_zone,
+            rt.table_name, rt.place_name as public_place_name,
             requester.public_code as requester_public_code,
             requester.gender as requester_gender,
             requester.profile_status as requester_profile_status,
@@ -600,6 +841,8 @@ export async function getHostInbox(
             c.id as chat_id
      from bookings b
      join listing_registry l on l.id = b.listing_id
+     left join volunteer_roles vr on vr.id = b.volunteer_role_id
+     left join rahman_tables rt on rt.listing_id = l.id
      join accounts requester on requester.id = b.requester_account_id
      left join reservation_chats c on c.booking_id = b.id
      where l.owner_account_id = $1

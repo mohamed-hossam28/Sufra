@@ -28,11 +28,15 @@ A shared link to an original Rahman table. It uses the original table’s schedu
 **Volunteer role**  
 A named job at an original Rahman table with duties, a shift, and its own volunteer slots.
 
+**Volunteer application**
+
+A quantity-one booking for a volunteer role on its original Rahman table. It uses the shared booking lifecycle and reserves only that role’s slots.
+
 **Approximate area**  
 The neighborhood or locality shown for an iftar seat or extra meal listing in place of its private address.
 
 **Published capacity**  
-The number of seats, meal portions, or expected walk-in guests an organizer plans for on a listing, including quantities held or booked where applicable.
+The number of seats, meal portions, volunteer slots, or expected walk-in guests an organizer plans for on a listing, including quantities held or booked where applicable. Volunteer slots do not reduce expected walk-in guests.
 
 **Current availability**  
 The seats or meal portions still available to request, or a Rahman table’s current serving state.
@@ -50,7 +54,7 @@ The quantity reserved for a pending request until its deadline or an earlier dec
 A host’s offer of fewer seats or meal portions on a pending request. The reduced quantity remains held until the original hold deadline unless the requester acts sooner.
 
 **Booking cutoff**  
-The time after which a request can no longer be submitted or confirmed. Seat offers use calculated local sunset; extra meal offers use the host's single pickup time.
+The time after which a request can no longer be submitted or confirmed. Seat offers use calculated local sunset; extra meal offers use the host's single pickup time; volunteer applications use the role's shift start in the table's time zone.
 
 **Reservation chat**  
 The private conversation between the two participants in one confirmed booking. Its history remains readable and reportable after cancellation or an account stop.

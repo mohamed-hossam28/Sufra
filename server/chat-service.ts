@@ -56,7 +56,7 @@ export interface ReservationChatSummary {
   id: string;
   bookingId: string;
   listingId: string;
-  listingType: "seat" | "meal";
+  listingType: "seat" | "meal" | "volunteer";
   bookingStatus: string;
   areaName: string;
   city: string;
@@ -66,6 +66,9 @@ export interface ReservationChatSummary {
   startTime: string;
   endTime: string;
   heldQuantity: number;
+  volunteerRoleTitle: string | null;
+  tableName: string | null;
+  publicPlaceName: string | null;
   viewerRole: "host" | "guest";
   counterpartPublicCode: string;
   canSend: boolean;
@@ -297,7 +300,7 @@ interface RawChatRow {
   id: string;
   booking_id: string;
   listing_id: string;
-  listing_type: "seat" | "meal";
+  listing_type: "seat" | "meal" | "volunteer";
   booking_status: string;
   area_name: string;
   city: string;
@@ -307,6 +310,9 @@ interface RawChatRow {
   start_time: string;
   end_time: string;
   held_quantity: number;
+  volunteer_role_title: string | null;
+  table_name: string | null;
+  public_place_name: string | null;
   host_account_id: string;
   guest_account_id: string;
   host_public_code: string;
@@ -344,6 +350,9 @@ function mapChatSummary(row: RawChatRow, viewerAccountId: string): ReservationCh
     startTime: normalizeTimeHHMM(row.start_time),
     endTime: normalizeTimeHHMM(row.end_time),
     heldQuantity: row.held_quantity,
+    volunteerRoleTitle: row.volunteer_role_title,
+    tableName: row.table_name,
+    publicPlaceName: row.public_place_name,
     viewerRole,
     counterpartPublicCode:
       viewerRole === "host" ? row.guest_public_code : row.host_public_code,
@@ -358,13 +367,16 @@ function mapChatSummary(row: RawChatRow, viewerAccountId: string): ReservationCh
 
 const chatSummarySelect = `
   select c.id, c.booking_id, b.listing_id,
-         l.type as listing_type,
+         case when l.type = 'rahman' then 'volunteer' else l.type end as listing_type,
          b.status as booking_status,
          l.area_name, l.city, l.event_date, l.time_zone,
          b.start_at,
-         coalesce(s.start_time, m.pickup_start)::text as start_time,
-         coalesce(s.end_time, m.pickup_end)::text as end_time,
+         coalesce(s.start_time, m.pickup_start, vr.shift_start, r.serving_start)::text as start_time,
+         coalesce(s.end_time, m.pickup_end, vr.shift_end, r.serving_end)::text as end_time,
          b.held_quantity,
+         vr.title as volunteer_role_title,
+         r.table_name,
+         r.place_name as public_place_name,
          c.host_account_id, c.guest_account_id,
          host.public_code as host_public_code,
          guest.public_code as guest_public_code,
@@ -402,6 +414,8 @@ const chatSummarySelect = `
   join listing_registry l on l.id = b.listing_id
   left join seat_offers s on s.listing_id = l.id
   left join meal_offers m on m.listing_id = l.id
+  left join rahman_tables r on r.listing_id = l.id
+  left join volunteer_roles vr on vr.id = b.volunteer_role_id
   join accounts host on host.id = c.host_account_id
   join accounts guest on guest.id = c.guest_account_id
 `;
@@ -504,7 +518,8 @@ export async function getReservationChatDetail(
 
   return {
     chat: summary,
-    canShareLocation: summary.canSend && summary.viewerRole === "host",
+    canShareLocation:
+      summary.canSend && summary.viewerRole === "host" && summary.listingType !== "volunteer",
     defaultArrivalTime: summary.startTime,
     pickupWindowStart: summary.listingType === "meal" ? summary.startTime : null,
     pickupWindowEnd: summary.listingType === "meal" ? summary.endTime : null,
@@ -800,17 +815,18 @@ export async function shareChatLocation(
 
     const bookingRes = await client.query<{
       status: string;
-      listing_type: "seat" | "meal";
+      listing_type: "seat" | "meal" | "rahman";
       start_time: string;
       end_time: string;
     }>(
       `select b.status, l.type as listing_type,
-              coalesce(s.start_time, m.pickup_start)::text as start_time,
-              coalesce(s.end_time, m.pickup_end)::text as end_time
+              coalesce(s.start_time, m.pickup_start, r.serving_start)::text as start_time,
+              coalesce(s.end_time, m.pickup_end, r.serving_end)::text as end_time
        from bookings b
        join listing_registry l on l.id = b.listing_id
        left join seat_offers s on s.listing_id = l.id
        left join meal_offers m on m.listing_id = l.id
+       left join rahman_tables r on r.listing_id = l.id
        where b.id = $1
        for update of b`,
       [chat.booking_id],
@@ -821,6 +837,13 @@ export async function shareChatLocation(
         "Location can only be shared while the booking is confirmed.",
         409,
         "chat_read_only",
+      );
+    }
+    if (booking.listing_type === "rahman") {
+      throw new ChatError(
+        "Rahman tables already display a public map pin and do not use private location sharing.",
+        409,
+        "public_location_already_shown",
       );
     }
 

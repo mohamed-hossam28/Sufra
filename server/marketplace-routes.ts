@@ -8,13 +8,16 @@ import {
   createMealOffer,
   createRahmanTable,
   createSeatOffer,
+  createVolunteerRole,
   getPublicRahmanTable,
   getHostInbox,
   getOwnerListings,
   getRequesterBookings,
+  getVolunteerRoles,
   ListingError,
   updateListing,
   updateRahmanServiceStatus,
+  updateVolunteerRole,
 } from "./listing-service";
 import { BookingError, createBooking, transitionBooking } from "./booking-service";
 import {
@@ -105,6 +108,25 @@ const mealOfferSchema = baseListingSchema.extend({
   allergens: z.string().trim().max(1000),
 }).strict();
 
+const volunteerRoleSchema = z.object({
+  title: z.string().trim().min(1).max(100),
+  duties: z.string().trim().min(1).max(1000),
+  shiftStart: z.string().refine(isValidClockTime, "Choose a valid shift start time."),
+  shiftEnd: z.string().refine(isValidClockTime, "Choose a valid shift end time."),
+  slotCapacity: z.number().int().min(1).max(100),
+}).strict().refine(
+  (value) => value.shiftEnd > value.shiftStart,
+  "Shift end time must be after shift start time.",
+);
+
+const volunteerRoleUpdateSchema = z.object({
+  status: z.enum(["open", "closed"]).optional(),
+  slotCapacity: z.number().int().min(1).max(100).optional(),
+}).strict().refine(
+  (value) => value.status !== undefined || value.slotCapacity !== undefined,
+  "Provide a role status or slot capacity to update.",
+);
+
 const rahmanTableSchema = baseListingSchema.extend({
   tableName: z.string().trim().min(2).max(120),
   description: z.string().trim().min(1).max(2000),
@@ -112,6 +134,7 @@ const rahmanTableSchema = baseListingSchema.extend({
   latitude: z.number().min(-90).max(90),
   longitude: z.number().min(-180).max(180),
   expectedWalkInCount: z.number().int().min(1).max(10000),
+  volunteerRoles: z.array(volunteerRoleSchema).max(12).optional(),
 }).strict();
 
 const editSchema = z.object({
@@ -131,7 +154,29 @@ const bookingInputSchema = z.object({
   groupAdults: z.number().int().min(1).max(20).default(1),
   groupChildren: z.number().int().min(0).max(20).default(0),
   note: z.string().trim().max(1000).default(""),
-}).strict();
+  volunteerRoleId: z.string().uuid().optional(),
+  confirmVolunteerRole: z.boolean().optional(),
+}).strict().superRefine((input, context) => {
+  if (input.volunteerRoleId) {
+    if (input.quantity !== 1) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Volunteer applications must have quantity one.",
+      });
+    }
+    if (input.confirmVolunteerRole !== true) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Confirm the selected volunteer role and shift.",
+      });
+    }
+  } else if (input.confirmVolunteerRole !== undefined) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: "A volunteer role must be selected.",
+    });
+  }
+});
 
 const counterofferSchema = z.object({
   quantity: z.number().int().min(1).max(30),
@@ -219,6 +264,62 @@ export function createListingsRouter(dependencies: MarketplaceDependencies) {
         });
       }
       response.json({ listing });
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
+
+  router.get("/:listingId/volunteer-roles", async (request, response) => {
+    try {
+      const roles = await getVolunteerRoles(dependencies.pool, request.params.listingId);
+      response.json({ roles });
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
+
+  router.post("/:listingId/volunteer-roles", async (request, response) => {
+    try {
+      const account = await accountForRequest(dependencies, request, response);
+      if (!account) return;
+      const parsed = volunteerRoleSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return sendValidationError(
+          response,
+          parsed.error.issues[0]?.message || "Check the volunteer role details and shift times.",
+        );
+      }
+      const created = await createVolunteerRole(
+        dependencies.pool,
+        account.account.id,
+        request.params.listingId,
+        parsed.data,
+      );
+      response.status(201).json(created);
+    } catch (error) {
+      sendMarketplaceError(error, response);
+    }
+  });
+
+  router.patch("/:listingId/volunteer-roles/:roleId", async (request, response) => {
+    try {
+      const account = await accountForRequest(dependencies, request, response);
+      if (!account) return;
+      const parsed = volunteerRoleUpdateSchema.safeParse(request.body);
+      if (!parsed.success) {
+        return sendValidationError(
+          response,
+          parsed.error.issues[0]?.message || "Provide a valid volunteer role update.",
+        );
+      }
+      await updateVolunteerRole(
+        dependencies.pool,
+        account.account.id,
+        request.params.listingId,
+        request.params.roleId,
+        parsed.data,
+      );
+      response.json({ updated: true });
     } catch (error) {
       sendMarketplaceError(error, response);
     }

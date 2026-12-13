@@ -27,6 +27,8 @@ export interface RequestBookingInput {
   groupAdults: number;
   groupChildren: number;
   note: string;
+  volunteerRoleId?: string;
+  confirmVolunteerRole?: boolean;
 }
 
 interface LockedAccount {
@@ -53,6 +55,7 @@ interface LockedListing {
 interface BookingRow {
   id: string;
   listing_id: string;
+  volunteer_role_id: string | null;
   requester_account_id: string;
   status: string;
   requested_quantity: number;
@@ -62,6 +65,16 @@ interface BookingRow {
   cutoff_at: Date;
   start_at: Date;
   rating_eligible_at: Date;
+}
+
+interface LockedVolunteerRole {
+  id: string;
+  listing_id: string;
+  title: string;
+  shift_start: string;
+  shift_end: string;
+  slot_capacity: number;
+  status: string;
 }
 
 type Db = Pick<Pool, "connect">;
@@ -184,22 +197,87 @@ export async function createBooking(
     const requester = await lockAccount(client, requesterAccountId);
     assertEligible(requester);
     const listing = await lockListing(client, listingId);
-    if (listing.type === "rahman") {
-      throw new BookingError(
-        "Rahman tables are public walk-in events and do not accept seat requests.",
-        409,
-        "rahman_table_not_bookable",
-      );
-    }
     if (listing.owner_account_id === requesterAccountId) {
       throw new BookingError("You cannot book your own offer.", 409, "own_listing");
     }
     if (listing.status !== "published") {
       throw new BookingError("This offer is no longer available.", 409, "listing_not_bookable");
     }
-    const times = await eventTimes(client, listing);
+
+    let volunteerRole: LockedVolunteerRole | null = null;
+    if (listing.type === "rahman") {
+      if (!input.volunteerRoleId) {
+        throw new BookingError(
+          "Select a volunteer role on this Rahman table to apply.",
+          409,
+          "volunteer_role_required",
+        );
+      }
+      if (input.quantity !== 1) {
+        throw new BookingError(
+          "Volunteer applications always hold one slot.",
+          400,
+          "invalid_volunteer_quantity",
+        );
+      }
+      if (input.confirmVolunteerRole !== true) {
+        throw new BookingError(
+          "Confirm the selected volunteer role and shift before applying.",
+          400,
+          "volunteer_confirmation_required",
+        );
+      }
+      const roleResult = await client.query<LockedVolunteerRole>(
+        `select id, listing_id, title,
+                shift_start::text as shift_start,
+                shift_end::text as shift_end,
+                slot_capacity, status
+         from volunteer_roles
+         where id = $1 and listing_id = $2
+         for update`,
+        [input.volunteerRoleId, listingId],
+      );
+      volunteerRole = roleResult.rows[0] ?? null;
+      if (!volunteerRole) {
+        throw new BookingError(
+          "This volunteer role does not belong to this Rahman table.",
+          404,
+          "volunteer_role_not_found",
+        );
+      }
+      if (volunteerRole.status !== "open") {
+        throw new BookingError(
+          "This volunteer role is closed.",
+          409,
+          "volunteer_role_closed",
+        );
+      }
+    } else if (input.volunteerRoleId) {
+      throw new BookingError(
+        "Volunteer roles only apply to Rahman tables.",
+        400,
+        "invalid_volunteer_role",
+      );
+    }
+
+    const scheduleTarget: LockedListing = volunteerRole
+      ? {
+          ...listing,
+          start_time: volunteerRole.shift_start,
+          end_time: volunteerRole.shift_end,
+          capacity: volunteerRole.slot_capacity,
+        }
+      : listing;
+
+    const times = await eventTimes(client, scheduleTarget);
     if (times.cutoffAt <= new Date()) {
-      throw new BookingError("The booking window has closed.", 409, "booking_cutoff");
+      throw new BookingError(
+        volunteerRole
+          ? "The shift start time has passed for this volunteer role."
+          : "The booking window has closed.",
+        409,
+        "booking_cutoff",
+      );
     }
 
     await expireDueForListing(client, listingId);
@@ -220,7 +298,9 @@ export async function createBooking(
     );
     if (existing.rows[0]) {
       throw new BookingError(
-        "You already have a live request or booking for this offer.",
+        volunteerRole
+          ? "Withdraw your pending application or cancel your confirmed booking on this table before applying for another role."
+          : "You already have a live request or booking for this offer.",
         409,
         "booking_already_exists",
       );
@@ -240,20 +320,34 @@ export async function createBooking(
         "pending_request_limit",
       );
     }
-    const committed = await client.query<{ quantity: number }>(
-      `select coalesce(sum(held_quantity), 0)::int as quantity
-       from bookings
-       where listing_id = $1 and (
-         (status in ('pending', 'counteroffered')
-           and expires_at > now() and cutoff_at > now())
-         or status = 'confirmed'
-       )`,
-      [listingId],
-    );
-    const available = Math.max(0, listing.capacity - (committed.rows[0]?.quantity ?? 0));
-    if (input.quantity > available) {
+    const committed = volunteerRole
+      ? await client.query<{ quantity: number }>(
+          `select coalesce(sum(held_quantity), 0)::int as quantity
+           from bookings
+           where volunteer_role_id = $1 and (
+             (status in ('pending', 'counteroffered')
+               and expires_at > now() and cutoff_at > now())
+             or status = 'confirmed'
+           )`,
+          [volunteerRole.id],
+        )
+      : await client.query<{ quantity: number }>(
+          `select coalesce(sum(held_quantity), 0)::int as quantity
+           from bookings
+           where listing_id = $1 and (
+             (status in ('pending', 'counteroffered')
+               and expires_at > now() and cutoff_at > now())
+             or status = 'confirmed'
+           )`,
+          [listingId],
+        );
+    const available = Math.max(0, scheduleTarget.capacity - (committed.rows[0]?.quantity ?? 0));
+    const requestedQuantity = volunteerRole ? 1 : input.quantity;
+    if (requestedQuantity > available) {
       throw new BookingError(
-        `Only ${available} ${listing.type === "seat" ? "seats" : "portions"} remain.`,
+        volunteerRole
+          ? "This volunteer role is full."
+          : `Only ${available} ${listing.type === "seat" ? "seats" : "portions"} remain.`,
         409,
         "insufficient_capacity",
       );
@@ -265,19 +359,20 @@ export async function createBooking(
       held_quantity: number;
     }>(
       `insert into bookings
-         (listing_id, requester_account_id, requested_quantity, held_quantity,
+         (listing_id, volunteer_role_id, requester_account_id, requested_quantity, held_quantity,
           group_adults, group_children, request_note, expires_at, cutoff_at,
           start_at, rating_eligible_at)
-       values ($1, $2, $3, $3, $4, $5, $6,
-               least(now() + interval '2 hours', $7::timestamptz),
-               $8, $9, $10)
+       values ($1, $2, $3, $4, $4, $5, $6, $7,
+               least(now() + interval '2 hours', $8::timestamptz),
+               $9, $10, $11)
        returning id, status, expires_at, held_quantity`,
       [
         listingId,
+        volunteerRole?.id ?? null,
         requesterAccountId,
-        input.quantity,
-        input.groupAdults,
-        input.groupChildren,
+        requestedQuantity,
+        volunteerRole ? 1 : input.groupAdults,
+        volunteerRole ? 0 : input.groupChildren,
         input.note,
         times.cutoffAt,
         times.cutoffAt,
@@ -377,6 +472,13 @@ export async function transitionBooking(
     }
 
     if (action === "counteroffer") {
+      if (booking.volunteer_role_id) {
+        throw new BookingError(
+          "Volunteer applications hold one slot and cannot be counteroffered.",
+          400,
+          "invalid_counteroffer",
+        );
+      }
       if (!isHost || booking.status !== "pending") {
         throw new BookingError("Only the host can counteroffer a pending request.", 409, "invalid_booking_action");
       }

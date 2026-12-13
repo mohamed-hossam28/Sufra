@@ -6,6 +6,7 @@ import { after, test } from "node:test";
 import type { Pool } from "pg";
 import type { ClerkIdentity } from "./account-routes";
 import { createBookingsRouter, createListingsRouter } from "./marketplace-routes";
+import { createChatsRouter } from "./chat-routes";
 import { ensureAccountForIdentity } from "./account-service";
 import { pool } from "./db";
 import { calculateLocalSunsetTime } from "./sunset-service";
@@ -75,6 +76,7 @@ async function startApi(
   };
   app.use("/api/listings", createListingsRouter(dependencies));
   app.use("/api/bookings", createBookingsRouter(dependencies));
+  app.use("/api/chats", createChatsRouter(dependencies));
   const server = createServer(app);
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -462,7 +464,7 @@ test("Rahman tables publish public pins, remain walk-in only, and preserve direc
       { quantity: 1, groupAdults: 1, groupChildren: 0, note: "" },
     );
     assert.equal(booking.status, 409);
-    assert.equal(booking.data.code, "rahman_table_not_bookable");
+    assert.equal(booking.data.code, "volunteer_role_required");
 
     const prematureUpdate = await api<{ code: string }>(
       app,
@@ -525,6 +527,407 @@ test("Rahman tables publish public pins, remain walk-in only, and preserve direc
     assert.equal(directData.listing.service_status, "cancelled");
   } finally {
     await cleanup([host, guest]);
+  }
+});
+
+test("volunteer applications use role capacity, serialize last-slot races, support switching, and open private chat", async () => {
+  const host = await createUser();
+  const volunteerA = await createUser();
+  const volunteerB = await createUser();
+  const app = await startApi([host, volunteerA, volunteerB]);
+  try {
+    const tomorrow = new Date(Date.now() + 26 * 60 * 60_000).toISOString().slice(0, 10);
+    // Publish a Rahman table with an inline volunteer role
+    const tableA = await api<{ id: string }>(app, host, "/api/listings/rahman", {
+      areaPlaceId: "osm:volunteer-test-a",
+      areaName: "Maadi",
+      city: "Cairo",
+      countryCode: "EG",
+      eventDate: tomorrow,
+      timeZone: "UTC",
+      tableName: "Al-Noor Public Iftar",
+      description: "Open community iftar with volunteer shifts.",
+      placeName: "Al-Noor Mosque Courtyard",
+      latitude: 29.96,
+      longitude: 31.25,
+      expectedWalkInCount: 120,
+      volunteerRoles: [
+        {
+          title: "Food distribution",
+          duties: "Serve meal boxes and dates to guests.",
+          shiftStart: "17:30",
+          shiftEnd: "19:30",
+          slotCapacity: 1,
+        },
+      ],
+    });
+    assert.equal(tableA.status, 201);
+
+    // Publish a second table with its own role to verify cross-table role enforcement
+    const tableB = await api<{ id: string }>(app, host, "/api/listings/rahman", {
+      areaPlaceId: "osm:volunteer-test-b",
+      areaName: "Nasr City",
+      city: "Cairo",
+      countryCode: "EG",
+      eventDate: tomorrow,
+      timeZone: "UTC",
+      tableName: "Second Rahman Table",
+      description: "Another public table.",
+      placeName: "Community Hall",
+      latitude: 30.06,
+      longitude: 31.33,
+      expectedWalkInCount: 80,
+      volunteerRoles: [
+        {
+          title: "Table setup",
+          duties: "Arrange chairs.",
+          shiftStart: "16:30",
+          shiftEnd: "18:00",
+          slotCapacity: 2,
+        },
+      ],
+    });
+    assert.equal(tableB.status, 201);
+
+    // Add a second role on Table A after publishing
+    const addedRole = await api<{ id: string }>(
+      app,
+      host,
+      `/api/listings/${tableA.data.id}/volunteer-roles`,
+      {
+        title: "Cleanup & packing",
+        duties: "Tidy tables and pack remaining meals.",
+        shiftStart: "19:30",
+        shiftEnd: "21:00",
+        slotCapacity: 2,
+      },
+    );
+    assert.equal(addedRole.status, 201);
+
+    // Public (signed-out) role browsing works
+    const publicRolesRes = await fetch(`${app.url}/api/listings/${tableA.data.id}/volunteer-roles`);
+    assert.equal(publicRolesRes.status, 200);
+    const publicRoles = (await publicRolesRes.json()) as {
+      roles: Array<{
+        id: string;
+        title: string;
+        slot_capacity: number;
+        available_slots: number;
+        confirmed_count: number;
+        display_status: string;
+      }>;
+    };
+    assert.equal(publicRoles.roles.length, 2);
+    const distRole = publicRoles.roles.find((r) => r.title === "Food distribution");
+    const cleanupRole = publicRoles.roles.find((r) => r.title === "Cleanup & packing");
+    assert.ok(distRole);
+    assert.ok(cleanupRole);
+    assert.equal(distRole.available_slots, 1);
+
+    const tableBRolesRes = await fetch(`${app.url}/api/listings/${tableB.data.id}/volunteer-roles`);
+    const tableBRoles = (await tableBRolesRes.json()) as { roles: Array<{ id: string }> };
+    const foreignRoleId = tableBRoles.roles[0]?.id;
+    assert.ok(foreignRoleId);
+
+    // Cross-table role application must be rejected
+    const wrongTable = await api<{ code: string }>(
+      app,
+      volunteerA,
+      `/api/listings/${tableA.data.id}/bookings`,
+      {
+        quantity: 1,
+        groupAdults: 1,
+        groupChildren: 0,
+        note: "",
+        volunteerRoleId: foreignRoleId,
+        confirmVolunteerRole: true,
+      },
+    );
+    assert.equal(wrongTable.status, 404);
+    assert.equal(wrongTable.data.code, "volunteer_role_not_found");
+
+    // Two applicants race for the last 1 slot on Food distribution
+    const [raceA, raceB] = await Promise.all([
+      api<{ id: string; status: string; code?: string }>(
+        app,
+        volunteerA,
+        `/api/listings/${tableA.data.id}/bookings`,
+        {
+          quantity: 1,
+          groupAdults: 1,
+          groupChildren: 0,
+          note: "Happy to help distribute meals.",
+          volunteerRoleId: distRole.id,
+          confirmVolunteerRole: true,
+        },
+      ),
+      api<{ id: string; status: string; code?: string }>(
+        app,
+        volunteerB,
+        `/api/listings/${tableA.data.id}/bookings`,
+        {
+          quantity: 1,
+          groupAdults: 1,
+          groupChildren: 0,
+          note: "Ready to help.",
+          volunteerRoleId: distRole.id,
+          confirmVolunteerRole: true,
+        },
+      ),
+    ]);
+    const winner = raceA.status === 201 ? { user: volunteerA, res: raceA } : { user: volunteerB, res: raceB };
+    const loser = raceA.status === 201 ? { user: volunteerB, res: raceB } : { user: volunteerA, res: raceA };
+    assert.equal(winner.res.status, 201);
+    assert.equal(loser.res.status, 409);
+    assert.equal(loser.res.data.code, "insufficient_capacity");
+
+    // Walk-in estimate remains completely independent (120)
+    const tableDetailRes = await fetch(`${app.url}/api/listings/${tableA.data.id}`);
+    const tableDetail = (await tableDetailRes.json()) as {
+      listing: { expected_walk_in_count: number; available_quantity: number };
+    };
+    assert.equal(tableDetail.listing.expected_walk_in_count, 120);
+    assert.equal(tableDetail.listing.available_quantity, 120);
+
+    // Winner cannot switch to Cleanup role while pending application is still open
+    const blockedSwitch = await api<{ code: string }>(
+      app,
+      winner.user,
+      `/api/listings/${tableA.data.id}/bookings`,
+      {
+        quantity: 1,
+        groupAdults: 1,
+        groupChildren: 0,
+        note: "",
+        volunteerRoleId: cleanupRole.id,
+        confirmVolunteerRole: true,
+      },
+    );
+    assert.equal(blockedSwitch.status, 409);
+    assert.equal(blockedSwitch.data.code, "booking_already_exists");
+
+    // Host inbox includes role, shift, approved profile details, and hold deadline
+    const inbox = await api<{ bookings: Array<Record<string, unknown>> }>(
+      app,
+      host,
+      "/api/bookings/host-inbox",
+    );
+    const appRow = inbox.data.bookings.find((b) => b.id === winner.res.data.id);
+    assert.ok(appRow);
+    assert.equal(appRow.volunteer_role_id, distRole.id);
+    assert.equal(appRow.volunteer_role_title, "Food distribution");
+    assert.equal(appRow.requester_gender, "woman");
+    assert.equal(appRow.requester_profile_status, "student");
+    assert.ok(appRow.expires_at);
+
+    // Host accepts -> role available_slots stays 0, confirmed_count becomes 1, private chat opens
+    const accepted = await api<{ status: string }>(
+      app,
+      host,
+      `/api/bookings/${winner.res.data.id}/accept`,
+      {},
+    );
+    assert.equal(accepted.status, 200);
+    assert.equal(accepted.data.status, "confirmed");
+
+    const rolesAfterAccept = (await (
+      await fetch(`${app.url}/api/listings/${tableA.data.id}/volunteer-roles`)
+    ).json()) as { roles: Array<{ id: string; available_slots: number; confirmed_count: number; display_status: string }> };
+    const distAfterAccept = rolesAfterAccept.roles.find((r) => r.id === distRole.id);
+    assert.equal(distAfterAccept?.available_slots, 0);
+    assert.equal(distAfterAccept?.confirmed_count, 1);
+    assert.equal(distAfterAccept?.display_status, "full");
+
+    // Private chat is open for both host and volunteer, and both can message
+    const myBookings = await api<{ bookings: Array<{ id: string; chat_id: string | null }> }>(
+      app,
+      winner.user,
+      "/api/bookings/mine",
+    );
+    const confirmedBooking = myBookings.data.bookings.find((b) => b.id === winner.res.data.id);
+    assert.ok(confirmedBooking?.chat_id);
+    const chatId = confirmedBooking.chat_id;
+
+    const chatDetail = await api<{
+      chat: { listingType: string; volunteerRoleTitle: string | null; canSend: boolean };
+      canShareLocation: boolean;
+    }>(app, host, `/api/chats/${chatId}`);
+    assert.equal(chatDetail.status, 200);
+    assert.equal(chatDetail.data.chat.listingType, "volunteer");
+    assert.equal(chatDetail.data.chat.volunteerRoleTitle, "Food distribution");
+    assert.equal(chatDetail.data.chat.canSend, true);
+    assert.equal(chatDetail.data.canShareLocation, false);
+
+    // Sending private messages works for both volunteer and host
+    const volMsg = await api<{ message: { body: string } }>(
+      app,
+      winner.user,
+      `/api/chats/${chatId}/messages`,
+      { clientSendId: randomUUID(), body: "I will arrive 15 minutes early." },
+    );
+    assert.equal(volMsg.status, 201);
+    const hostMsg = await api<{ message: { body: string } }>(
+      app,
+      host,
+      `/api/chats/${chatId}/messages`,
+      { clientSendId: randomUUID(), body: "Great, meet at the courtyard gate." },
+    );
+    assert.equal(hostMsg.status, 201);
+
+    // Private location sharing is blocked on volunteer chats (public pin already shown)
+    const blockedLoc = await api<{ code: string }>(
+      app,
+      host,
+      `/api/chats/${chatId}/location`,
+      {
+        label: "Private spot",
+        latitude: 29.96,
+        longitude: 31.25,
+        arrivalTime: "17:30",
+        confirmed: true,
+      },
+    );
+    assert.equal(blockedLoc.status, 409);
+    assert.equal(blockedLoc.data.code, "public_location_already_shown");
+
+    // Cancel confirmed booking -> releases slot and allows switching to Cleanup role
+    const cancelled = await api<{ status: string }>(
+      app,
+      winner.user,
+      `/api/bookings/${winner.res.data.id}/cancel`,
+      {},
+    );
+    assert.equal(cancelled.status, 200);
+    assert.equal(cancelled.data.status, "cancelled");
+
+    const rolesAfterCancel = (await (
+      await fetch(`${app.url}/api/listings/${tableA.data.id}/volunteer-roles`)
+    ).json()) as { roles: Array<{ id: string; available_slots: number; confirmed_count: number }> };
+    const distAfterCancel = rolesAfterCancel.roles.find((r) => r.id === distRole.id);
+    assert.equal(distAfterCancel?.available_slots, 1);
+    assert.equal(distAfterCancel?.confirmed_count, 0);
+
+    // Close Cleanup role -> switching to it now fails cleanly with volunteer_role_closed
+    const closeRole = await api<{ updated: true }>(
+      app,
+      host,
+      `/api/listings/${tableA.data.id}/volunteer-roles/${cleanupRole.id}`,
+      { status: "closed" },
+      "PATCH",
+    );
+    assert.equal(closeRole.status, 200);
+
+    const applyClosed = await api<{ code: string }>(
+      app,
+      winner.user,
+      `/api/listings/${tableA.data.id}/bookings`,
+      {
+        quantity: 1,
+        groupAdults: 1,
+        groupChildren: 0,
+        note: "",
+        volunteerRoleId: cleanupRole.id,
+        confirmVolunteerRole: true,
+      },
+    );
+    assert.equal(applyClosed.status, 409);
+    assert.equal(applyClosed.data.code, "volunteer_role_closed");
+  } finally {
+    await cleanup([host, volunteerA, volunteerB]);
+  }
+});
+
+test("volunteer shift start acts as event-timezone cutoff and caps hold expiry", async (t) => {
+  const now = new Date();
+  const future45 = new Date(now.getTime() + 45 * 60_000);
+  const future105 = new Date(now.getTime() + 105 * 60_000);
+  const eventDate = now.toISOString().slice(0, 10);
+  if (future105.toISOString().slice(0, 10) !== eventDate) {
+    t.skip("Same-day UTC shift window crosses midnight right now.");
+    return;
+  }
+  const host = await createUser();
+  const volunteer = await createUser();
+  const app = await startApi([host, volunteer]);
+  try {
+    const table = await api<{ id: string }>(app, host, "/api/listings/rahman", {
+      areaPlaceId: "osm:volunteer-cutoff",
+      areaName: "Dokki",
+      city: "Giza",
+      countryCode: "EG",
+      eventDate: new Date(now.getTime() + 26 * 60 * 60_000).toISOString().slice(0, 10),
+      timeZone: "UTC",
+      tableName: "Cutoff Test Table",
+      description: "Testing shift cutoff.",
+      placeName: "Dokki Square",
+      latitude: 30.04,
+      longitude: 31.21,
+      expectedWalkInCount: 50,
+    });
+    assert.equal(table.status, 201);
+
+    // Move table date to today UTC so we can create a shift 45 minutes from now
+    await pool.query("update listing_registry set event_date = $2 where id = $1", [
+      table.data.id,
+      eventDate,
+    ]);
+
+    const nearRole = await api<{ id: string }>(
+      app,
+      host,
+      `/api/listings/${table.data.id}/volunteer-roles`,
+      {
+        title: "Early setup",
+        duties: "Set up tables before sunset.",
+        shiftStart: future45.toISOString().slice(11, 16),
+        shiftEnd: future105.toISOString().slice(11, 16),
+        slotCapacity: 2,
+      },
+    );
+    assert.equal(nearRole.status, 201);
+
+    // Apply: hold expiry must be capped at shift start (45 min) rather than 2 hours
+    const appRes = await api<{ id: string; expiresAt: string }>(
+      app,
+      volunteer,
+      `/api/listings/${table.data.id}/bookings`,
+      {
+        quantity: 1,
+        groupAdults: 1,
+        groupChildren: 0,
+        note: "",
+        volunteerRoleId: nearRole.data.id,
+        confirmVolunteerRole: true,
+      },
+    );
+    assert.equal(appRes.status, 201);
+    const expiresAt = new Date(appRes.data.expiresAt);
+    assert.ok(expiresAt.getTime() <= future45.getTime() + 60_000);
+    assert.ok(expiresAt.getTime() < now.getTime() + 60 * 60_000);
+
+    // Withdraw, then backdate shift_start into the past -> cutoff must reject new applications
+    await api(app, volunteer, `/api/bookings/${appRes.data.id}/withdraw`, {});
+    await pool.query(
+      "update listing_registry set event_date = $2 where id = $1",
+      [table.data.id, new Date(now.getTime() - 24 * 60 * 60_000).toISOString().slice(0, 10)],
+    );
+    const afterCutoff = await api<{ code: string }>(
+      app,
+      volunteer,
+      `/api/listings/${table.data.id}/bookings`,
+      {
+        quantity: 1,
+        groupAdults: 1,
+        groupChildren: 0,
+        note: "",
+        volunteerRoleId: nearRole.data.id,
+        confirmVolunteerRole: true,
+      },
+    );
+    assert.equal(afterCutoff.status, 409);
+    assert.equal(afterCutoff.data.code, "booking_cutoff");
+  } finally {
+    await cleanup([host, volunteer]);
   }
 });
 

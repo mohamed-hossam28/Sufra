@@ -193,6 +193,36 @@ export const rahmanTables = pgTable(
   ],
 );
 
+export const volunteerRoles = pgTable(
+  "volunteer_roles",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    listingId: uuid("listing_id")
+      .notNull()
+      .references(() => rahmanTables.listingId, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    duties: text("duties").notNull(),
+    shiftStart: time("shift_start").notNull(),
+    shiftEnd: time("shift_end").notNull(),
+    slotCapacity: integer("slot_capacity").notNull(),
+    status: text("status").notNull().default("open"),
+    createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+      .notNull()
+      .defaultNow(),
+  },
+  (table) => [
+    check("volunteer_roles_capacity_check", sql`${table.slotCapacity} between 1 and 100`),
+    check("volunteer_roles_shift_order_check", sql`${table.shiftEnd} > ${table.shiftStart}`),
+    check("volunteer_roles_status_check", sql`${table.status} in ('open', 'closed')`),
+    check("volunteer_roles_title_check", sql`length(trim(${table.title})) between 1 and 100`),
+    check("volunteer_roles_duties_check", sql`length(trim(${table.duties})) between 1 and 1000`),
+    index("volunteer_roles_listing_idx").on(table.listingId, table.shiftStart, table.createdAt),
+  ],
+);
+
 export const bookings = pgTable(
   "bookings",
   {
@@ -200,6 +230,9 @@ export const bookings = pgTable(
     listingId: uuid("listing_id")
       .notNull()
       .references(() => listingRegistry.id),
+    volunteerRoleId: uuid("volunteer_role_id").references(() => volunteerRoles.id, {
+      onDelete: "set null",
+    }),
     requesterAccountId: uuid("requester_account_id")
       .notNull()
       .references(() => accounts.id),
@@ -249,6 +282,7 @@ export const bookings = pgTable(
       .where(sql`${table.status} in ('pending', 'counteroffered', 'confirmed')`),
     index("bookings_requester_idx").on(table.requesterAccountId, table.requestedAt),
     index("bookings_listing_idx").on(table.listingId, table.status, table.expiresAt),
+    index("bookings_volunteer_role_idx").on(table.volunteerRoleId, table.status, table.expiresAt),
     index("bookings_host_inbox_idx").on(table.listingId, table.status, table.requestedAt),
   ],
 );
