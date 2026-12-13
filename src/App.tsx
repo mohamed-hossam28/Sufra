@@ -250,7 +250,7 @@ function HomePage() {
           <h1>{t.heroTitle}</h1>
           <p>{t.heroText}</p>
           <div className="hero-buttons">
-            <Link href="/offers" className="button-primary">{t.explore}<span aria-hidden="true">→</span></Link>
+            <Link href="/sign-up" className="button-primary">{t.explore}<span aria-hidden="true">→</span></Link>
             <Link href="/sign-in" className="button-secondary">{t.signIn}</Link>
           </div>
           <p className="privacy-note">{t.privacy}</p>
