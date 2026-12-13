@@ -21,15 +21,6 @@ const httpServer = createServer(app);
 
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
 app.use(express.json({ limit: "32kb" }));
-app.use(
-  clerkMiddleware((request) => ({
-    publishableKey: publishableKeyFromHost(
-      getClerkProxyHost(request) ?? "",
-      process.env.CLERK_PUBLISHABLE_KEY,
-    ),
-  })),
-);
-
 app.get("/api/health", async (_request, response) => {
   let database: "connected" | "unavailable" = "unavailable";
   try {
@@ -43,6 +34,15 @@ app.get("/api/health", async (_request, response) => {
     .status(200)
     .json({ status: "ok", service: "sufra", database });
 });
+
+app.use(
+  clerkMiddleware((request) => ({
+    publishableKey: publishableKeyFromHost(
+      getClerkProxyHost(request) ?? "",
+      process.env.CLERK_PUBLISHABLE_KEY,
+    ),
+  })),
+);
 
 const accountDependencies = {
   pool,
