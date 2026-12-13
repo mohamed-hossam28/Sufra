@@ -401,7 +401,14 @@ export async function evaluateDueAutoStopsInTx(
     `select a.id
      from accounts a
      where a.account_status = 'active'
-       and a.reactivated_at is null
+       and (
+         a.reactivated_at is null
+         or exists (
+           select 1 from ratings r
+           where r.rated_account_id = a.id
+             and r.created_at > a.reactivated_at
+         )
+       )
        and (
          select count(*)
          from bookings b
@@ -1249,12 +1256,12 @@ export async function reactivateAccountByReviewer(
            exists (
              select 1 from seat_offers s
              where s.listing_id = l.id
-               and ((l.event_date + s.end_time) at time zone l.time_zone) > now()
+               and ((l.event_date + s.start_time) at time zone l.time_zone) > now()
            )
            or exists (
              select 1 from meal_offers m
              where m.listing_id = l.id
-               and ((l.event_date + m.pickup_end) at time zone l.time_zone) > now()
+               and ((l.event_date + m.pickup_start) at time zone l.time_zone) > now()
            )
            or exists (
              select 1 from rahman_tables r
@@ -1266,6 +1273,18 @@ export async function reactivateAccountByReviewer(
       [target.id],
     );
     const restoredListingIds = restored.rows.map((r) => r.id);
+
+    if (input.reportId) {
+      await client.query(
+        `update reports
+         set status = 'actioned',
+             resolved_by_account_id = $2,
+             resolved_at = now(),
+             resolution_note = $3
+         where id = $1 and status = 'open'`,
+        [input.reportId, actor.id, trimmedReason],
+      );
+    }
 
     const auditLogId = await appendAuditLogInTx(client, {
       actorType: actor.role === "admin" ? "admin" : "reviewer",
