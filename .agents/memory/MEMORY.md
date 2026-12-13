@@ -2,3 +2,4 @@
 - [Signup destination](signup-destination.md) — Post-signup profile completion should land on the account overview at `/account`.
 - [Google-first password setup](google-first-password-setup.md) — Google starts at overview; first email-link sign-in must require password setup in Security.
 - [Password minimum](password-minimum.md) — Keep signup and account-security password creation at the same 8-character minimum.
+- [Ramadan demo release gate](ramadan-demo-release-gate.md) — Keep ratings, reports, and enforcement deferred; real-user booking and chat need a report path and reviewer.

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import express from "express";
+import { Pool } from "pg";
 import { after, test } from "node:test";
 import type { ClerkIdentity } from "./account-routes";
 import { ensureAccountForIdentity } from "./account-service";
@@ -511,6 +512,17 @@ test("meal pickup window validation, stopped-account read-only redaction, comple
   assert.ok(sweep1.ratingNotificationsInserted >= 2);
   const sweep2 = await processTimedEvents(pool);
   assert.equal(sweep2.ratingNotificationsInserted, 0);
+  const restartedWorkerPool = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: 1,
+    connectionTimeoutMillis: 5_000,
+  });
+  try {
+    const restartedSweep = await processTimedEvents(restartedWorkerPool);
+    assert.equal(restartedSweep.ratingNotificationsInserted, 0);
+  } finally {
+    await restartedWorkerPool.end();
+  }
 
   const ratingRows = await pool.query<{ count: number }>(
     `select count(*)::int as count from notifications where event_key = $1`,

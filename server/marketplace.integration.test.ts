@@ -1221,3 +1221,234 @@ test("API rechecks the booking cutoff after waiting for the listing lock", async
     await cleanup([host, guest]);
   }
 });
+
+test("published totals use event dates and areas, exclude closed listings, and ignore booking availability", async () => {
+  const host = await createUser();
+  const guest = await createUser();
+  const nearbyHost = await createUser();
+  const usHost = await createUser();
+  const app = await startApi([host, guest, nearbyHost, usHost]);
+  const eventDate = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  const moqattamPlaceId = "manual:dashboard-test-moqattam";
+  const nasrPlaceId = "manual:dashboard-test-nasr-city";
+  const cairoSchedule = {
+    areaPlaceId: moqattamPlaceId,
+    areaName: "Moqattam",
+    city: "Cairo",
+    countryCode: "EG",
+    eventDate,
+    timeZone: "Africa/Cairo",
+  };
+  const totalsPath = `/api/listings/dashboard-totals?eventDate=${eventDate}&countryCode=EG&areaPlaceId=${encodeURIComponent(moqattamPlaceId)}`;
+
+  try {
+    const seat = await api<{ id: string }>(app, host, "/api/listings/seats", {
+      ...cairoSchedule,
+      capacity: 3,
+      audience: "everyone",
+      householdDetails: "Synthetic demo household.",
+      description: "Three published Cairo demo seats.",
+    });
+    const meal = await api<{ id: string }>(app, host, "/api/listings/meals", {
+      ...cairoSchedule,
+      capacity: 5,
+      pickupTime: "18:30",
+      foodDetails: "Synthetic demo iftar portions.",
+      dietaryDetails: "",
+      allergens: "",
+    });
+    const table = await api<{ id: string }>(app, host, "/api/listings/rahman", {
+      ...cairoSchedule,
+      tableName: "Dashboard Demo Table",
+      description: "Synthetic public walk-in table for dashboard verification.",
+      placeName: "Moqattam Demo Hub",
+      latitude: 29.985,
+      longitude: 31.324,
+      expectedWalkInCount: 40,
+      volunteerRoles: [{
+        title: "Welcome volunteers",
+        duties: "Help guests find the serving area.",
+        shiftStart: "17:00",
+        shiftEnd: "18:00",
+        slotCapacity: 2,
+      }],
+    });
+    assert.equal(seat.status, 201);
+    assert.equal(meal.status, 201);
+    assert.equal(table.status, 201);
+
+    const nearbySeat = await api<{ id: string }>(app, nearbyHost, "/api/listings/seats", {
+      ...cairoSchedule,
+      areaPlaceId: nasrPlaceId,
+      areaName: "Nasr City",
+      capacity: 2,
+      audience: "everyone",
+      householdDetails: "Synthetic nearby household.",
+      description: "Nearby seats excluded unless selected.",
+    });
+    const usSeat = await api<{ id: string }>(app, usHost, "/api/listings/seats", {
+      ...cairoSchedule,
+      areaPlaceId: nasrPlaceId,
+      areaName: "Moqattam",
+      city: "New York",
+      countryCode: "US",
+      timeZone: "America/New_York",
+      capacity: 9,
+      audience: "everyone",
+      householdDetails: "Synthetic US household.",
+      description: "US listing must remain isolated from Cairo totals.",
+    });
+    assert.equal(nearbySeat.status, 201);
+    assert.equal(usSeat.status, 201);
+
+    const hidden = await api<{ id: string }>(app, host, "/api/listings/seats", {
+      ...cairoSchedule,
+      areaPlaceId: "manual:dashboard-hidden",
+      areaName: "Hidden Demo Area",
+      capacity: 10,
+      audience: "everyone",
+      householdDetails: "Hidden synthetic listing.",
+      description: "Hidden listings do not count.",
+    });
+    const cancelled = await api<{ id: string }>(app, host, "/api/listings/meals", {
+      ...cairoSchedule,
+      areaPlaceId: "manual:dashboard-cancelled",
+      areaName: "Cancelled Demo Area",
+      capacity: 10,
+      pickupTime: "18:45",
+      foodDetails: "Cancelled synthetic listing.",
+      dietaryDetails: "",
+      allergens: "",
+    });
+    await pool.query("update listing_registry set status = 'hidden' where id = $1", [hidden.data.id]);
+    await pool.query("update listing_registry set status = 'cancelled' where id = $1", [cancelled.data.id]);
+
+    const firstTotals = await fetch(`${app.url}${totalsPath}`);
+    assert.equal(firstTotals.status, 200);
+    assert.deepEqual((await firstTotals.json() as { totals: unknown }).totals, {
+      seats: 3,
+      meals: 5,
+      tables: 1,
+    });
+
+    const seatBooking = await api<{ id: string }>(
+      app,
+      guest,
+      `/api/listings/${seat.data.id}/bookings`,
+      { quantity: 1, groupAdults: 1, groupChildren: 0, note: "" },
+    );
+    const mealBooking = await api<{ id: string }>(
+      app,
+      guest,
+      `/api/listings/${meal.data.id}/bookings`,
+      { quantity: 1, groupAdults: 1, groupChildren: 0, note: "" },
+    );
+    assert.equal(seatBooking.status, 201);
+    assert.equal(mealBooking.status, 201);
+
+    const afterBookings = await fetch(`${app.url}${totalsPath}`);
+    assert.equal(afterBookings.status, 200);
+    assert.deepEqual((await afterBookings.json() as { totals: unknown }).totals, {
+      seats: 3,
+      meals: 5,
+      tables: 1,
+    });
+    const liveListings = await fetch(`${app.url}/api/listings`);
+    const publishedListings = (await liveListings.json() as {
+      listings: Array<{ id: string; available_quantity: number }>;
+    }).listings;
+    assert.equal(publishedListings.find((listing) => listing.id === seat.data.id)?.available_quantity, 2);
+    assert.equal(publishedListings.find((listing) => listing.id === meal.data.id)?.available_quantity, 4);
+
+    const publicTable = await fetch(`${app.url}/api/listings/${table.data.id}`);
+    const publicTableAgain = await fetch(`${app.url}/api/listings/${table.data.id}`);
+    assert.equal(publicTable.status, 200);
+    assert.equal(publicTableAgain.status, 200);
+    assert.equal(
+      (await publicTable.json() as { listing: { id: string } }).listing.id,
+      table.data.id,
+    );
+    assert.equal(
+      (await publicTableAgain.json() as { listing: { id: string } }).listing.id,
+      table.data.id,
+    );
+    const roles = await fetch(`${app.url}/api/listings/${table.data.id}/volunteer-roles`);
+    assert.equal(roles.status, 200);
+    assert.equal((await roles.json() as { roles: unknown[] }).roles.length, 1);
+    const afterRepost = await fetch(`${app.url}${totalsPath}`);
+    assert.deepEqual((await afterRepost.json() as { totals: unknown }).totals, {
+      seats: 3,
+      meals: 5,
+      tables: 1,
+    });
+
+    await pool.query(
+      "update rahman_tables set service_status = 'full' where listing_id = $1",
+      [table.data.id],
+    );
+    const fullTableTotals = await fetch(`${app.url}${totalsPath}`);
+    assert.deepEqual((await fullTableTotals.json() as { totals: unknown }).totals, {
+      seats: 3,
+      meals: 5,
+      tables: 1,
+    });
+
+    const nearbyTotals = await fetch(
+      `${app.url}/api/listings/dashboard-totals?eventDate=${eventDate}&countryCode=EG&areaPlaceId=${encodeURIComponent(moqattamPlaceId)}&areaPlaceId=${encodeURIComponent(nasrPlaceId)}`,
+    );
+    assert.deepEqual((await nearbyTotals.json() as { totals: unknown }).totals, {
+      seats: 5,
+      meals: 5,
+      tables: 1,
+    });
+    const crossCountryTotals = await fetch(
+      `${app.url}/api/listings/dashboard-totals?eventDate=${eventDate}&countryCode=US&areaPlaceId=${encodeURIComponent(nasrPlaceId)}`,
+    );
+    assert.deepEqual((await crossCountryTotals.json() as { totals: unknown }).totals, {
+      seats: 9,
+      meals: 0,
+      tables: 0,
+    });
+    const areaOptions = await fetch(
+      `${app.url}/api/listings/dashboard-areas?eventDate=${eventDate}&countryCode=EG`,
+    );
+    const cairoAreas = (await areaOptions.json() as {
+      areas: Array<{ area_place_id: string }>;
+    }).areas;
+    assert.equal(cairoAreas.filter((area) => area.area_place_id === moqattamPlaceId).length, 1);
+    assert.equal(cairoAreas.some((area) => area.area_place_id === nasrPlaceId), true);
+    assert.equal(cairoAreas.some((area) => area.area_place_id === "manual:dashboard-hidden"), false);
+    assert.equal(cairoAreas.some((area) => area.area_place_id === "manual:dashboard-cancelled"), false);
+
+    const endedTableId = randomUUID();
+    await pool.query(
+      `insert into listing_registry
+         (id, owner_account_id, type, status, area_place_id, area_name, city, country_code, event_date, time_zone)
+       values ($1, $2, 'rahman', 'published', $3, 'Moqattam', 'Cairo', 'EG', '2020-02-02', 'Africa/Cairo')`,
+      [endedTableId, host.accountId, moqattamPlaceId],
+    );
+    await pool.query(
+      `insert into rahman_tables
+         (listing_id, table_name, description, place_name, latitude, longitude,
+          expected_walk_in_count, serving_start, serving_end, service_status)
+       values ($1, 'Ended Demo Table', 'Historical synthetic table.', 'Moqattam',
+               29.985, 31.324, 12, '18:00', '23:59', 'serving')`,
+      [endedTableId],
+    );
+    const endedTotals = await fetch(
+      `${app.url}/api/listings/dashboard-totals?eventDate=2020-02-02&countryCode=EG&areaPlaceId=${encodeURIComponent(moqattamPlaceId)}`,
+    );
+    assert.deepEqual((await endedTotals.json() as { totals: unknown }).totals, {
+      seats: 0,
+      meals: 0,
+      tables: 1,
+    });
+
+    const invalidFilter = await fetch(
+      `${app.url}/api/listings/dashboard-totals?eventDate=2027-02-30&areaPlaceId=${encodeURIComponent(moqattamPlaceId)}`,
+    );
+    assert.equal(invalidFilter.status, 400);
+  } finally {
+    await cleanup([host, guest, nearbyHost, usHost]);
+  }
+});

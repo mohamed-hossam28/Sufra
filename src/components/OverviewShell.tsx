@@ -14,11 +14,13 @@ import {
   ApiError,
   fetchHealth,
   getAccount,
+  getDashboardAreaOptions,
   getHostInbox,
   getListings,
   getMyBookings,
   getMyListings,
   getNotifications,
+  getPublishedTotals,
   getReservationChats,
   markAllRequestNotificationsRead,
   markNotificationRead,
@@ -41,6 +43,7 @@ import {
   formatDistanceFromSelectedArea,
 } from "../lib/listing-discovery";
 import type { ApproximateCenter, DiscoveryArea } from "../lib/listing-discovery";
+import type { PublishedTotals } from "../lib/dashboard";
 
 export type OverviewView = "explore" | "bookings" | "inbox" | "publish" | "chat" | "review";
 type OfferFilter = "all" | "seat" | "meal" | "rahman";
@@ -71,7 +74,12 @@ const i18n = {
     nav_chat: "Messages",
     nav_review: "Review queue",
     sign_out: "Sign out",
-    published_totals: "Published live",
+    published_totals: "Published totals",
+    published_totals_loading: "Loading totals…",
+    published_totals_error: "Published totals could not be loaded.",
+    published_totals_retry: "Retry totals",
+    nearby_short: "nearby",
+    nearby_totals_partial: (count: number) => `Nearby totals may omit ${count} area${count === 1 ? "" : "s"} without a map location.`,
     seats_unit: "seats",
     meals_unit: "meals",
     tables_unit: "tables",
@@ -154,7 +162,12 @@ const i18n = {
     nav_chat: "الرسائل",
     nav_review: "المراجعة",
     sign_out: "تسجيل الخروج",
-    published_totals: "المنشور حالياً",
+    published_totals: "إجمالي المنشور",
+    published_totals_loading: "جارٍ تحميل الإجماليات…",
+    published_totals_error: "تعذر تحميل إجمالي المنشور.",
+    published_totals_retry: "إعادة تحميل الإجماليات",
+    nearby_short: "والقريبة",
+    nearby_totals_partial: (count: number) => `قد لا تشمل إجماليات المناطق القريبة ${count} منطقة تعذر تحديد موقعها على الخريطة.`,
     seats_unit: "مقاعد",
     meals_unit: "وجبات",
     tables_unit: "موائد",
@@ -254,6 +267,11 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
   const [introPlaying, setIntroPlaying] = useState<boolean>(shouldPlayOverviewIntro);
 
   const [listings, setListings] = useState<MarketplaceListing[]>([]);
+  const [publishedTotals, setPublishedTotals] = useState<PublishedTotals | null>(null);
+  const [publishedTotalsLoading, setPublishedTotalsLoading] = useState(true);
+  const [publishedTotalsError, setPublishedTotalsError] = useState(false);
+  const [publishedTotalsNote, setPublishedTotalsNote] = useState("");
+  const [marketplaceRefreshVersion, setMarketplaceRefreshVersion] = useState(0);
   const [myListings, setMyListings] = useState<MarketplaceListing[]>([]);
   const [myBookings, setMyBookings] = useState<MarketplaceBooking[]>([]);
   const [hostInbox, setHostInbox] = useState<MarketplaceBooking[]>([]);
@@ -279,6 +297,7 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
   const [drawerListing, setDrawerListing] = useState<MarketplaceListing | null>(null);
   const [toast, setToast] = useState("");
   const toastTimerRef = useRef<number | null>(null);
+  const dashboardRequestIdRef = useRef(0);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -305,6 +324,7 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
       getHostInbox(),
     ]);
     setListings(allOffers.listings);
+      setMarketplaceRefreshVersion((current) => current + 1);
     setMyListings(ownedOffers.listings);
     setMyBookings(guestBookings.bookings);
     setHostInbox(incomingInbox.bookings);
@@ -336,6 +356,88 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const refreshPublishedTotals = useCallback(async () => {
+    const requestId = ++dashboardRequestIdRef.current;
+    setPublishedTotalsLoading(true);
+    setPublishedTotalsError(false);
+    setPublishedTotalsNote("");
+    try {
+      let areaPlaceIds: string[] | undefined;
+      let unresolvedNearbyAreas = 0;
+      if (selectedArea) {
+        areaPlaceIds = [selectedArea.placeId];
+        if (
+          includeNearby &&
+          selectedArea.latitude !== undefined &&
+          selectedArea.longitude !== undefined
+        ) {
+          const { areas } = await getDashboardAreaOptions({
+            countryCode: selectedArea.countryCode,
+            eventDate: eventDateFilter || undefined,
+          });
+          const uniqueAreas = new Map(areas.map((area) => [area.area_place_id, area]));
+          uniqueAreas.delete(selectedArea.placeId);
+          const candidates = [...uniqueAreas.values()];
+          const nearbyIds: string[] = [];
+          for (let start = 0; start < candidates.length; start += 8) {
+            const batch = candidates.slice(start, start + 8);
+            const centers = await Promise.all(
+              batch.map((area) => resolveApproximateListingCenter({
+                area_place_id: area.area_place_id,
+                area_name: area.area_name,
+                city: area.city,
+                country_code: area.country_code,
+              })),
+            );
+            if (requestId !== dashboardRequestIdRef.current) return;
+            batch.forEach((area, index) => {
+              const center = centers[index];
+              if (!center) {
+                unresolvedNearbyAreas += 1;
+                return;
+              }
+              if (
+                distanceBetweenKm(
+                  { lat: selectedArea.latitude!, lng: selectedArea.longitude! },
+                  center,
+                ) <= 25
+              ) {
+                nearbyIds.push(area.area_place_id);
+              }
+            });
+          }
+          areaPlaceIds = [...new Set([...areaPlaceIds, ...nearbyIds])];
+        }
+      }
+
+      const response = await getPublishedTotals({
+        eventDate: eventDateFilter || undefined,
+        countryCode: selectedArea?.countryCode,
+        areaPlaceIds,
+      });
+      if (requestId !== dashboardRequestIdRef.current) return;
+      setPublishedTotals(response.totals);
+      if (unresolvedNearbyAreas > 0) {
+        setPublishedTotalsNote(t.nearby_totals_partial(unresolvedNearbyAreas));
+      }
+    } catch {
+      if (requestId !== dashboardRequestIdRef.current) return;
+      setPublishedTotals(null);
+      setPublishedTotalsError(true);
+    } finally {
+      if (requestId === dashboardRequestIdRef.current) {
+        setPublishedTotalsLoading(false);
+      }
+    }
+  }, [eventDateFilter, includeNearby, selectedArea, t]);
+
+  useEffect(() => {
+    void refreshPublishedTotals();
+    return () => {
+      dashboardRequestIdRef.current += 1;
+    };
+  }, [marketplaceRefreshVersion, refreshPublishedTotals]);
 
   // 5-second visible polling + immediate refresh on focus/visibilitychange
   useEffect(() => {
@@ -467,18 +569,6 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
       return haystack.includes(query);
     });
   }, [areaCenters, areaQuery, eventDateFilter, filter, includeNearby, listings, selectedArea]);
-
-  const publishedTotals = useMemo(() => {
-    let seats = 0;
-    let meals = 0;
-    let tables = 0;
-    for (const item of listings) {
-      if (item.type === "seat") seats += item.published_capacity;
-      else if (item.type === "meal") meals += item.published_capacity;
-      else tables += 1;
-    }
-    return { seats, meals, tables };
-  }, [listings]);
 
   const activeBookingsCount = useMemo(
     () => myBookings.filter((b) => ["pending", "counteroffered", "confirmed"].includes(b.status)).length,
@@ -627,6 +717,47 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
     : areaQuery.trim()
     ? `${t.explore_title_near} ${areaQuery.trim()}`
     : t.explore_title_all;
+  const formattedTotalsDate = eventDateFilter
+    ? new Intl.DateTimeFormat(language === "ar" ? "ar-EG" : "en-US", {
+        dateStyle: "medium",
+        timeZone: "UTC",
+      }).format(new Date(`${eventDateFilter}T00:00:00Z`))
+    : t.any_date;
+  const totalsScope = [
+    selectedArea
+      ? `${selectedArea.areaName}, ${selectedArea.city}${includeNearby ? ` · ${t.nearby_short}` : ""}`
+      : t.use_location,
+    formattedTotalsDate,
+  ].join(" · ");
+  const renderPublishedTotals = (className = "") => (
+    <div className={`juice-published-summary ${className}`.trim()}>
+      <div className="juice-published-label">{t.published_totals}</div>
+      <div className="juice-published-scope">{totalsScope}</div>
+      {publishedTotalsLoading ? (
+        <div className="juice-published-state" role="status" aria-busy="true">
+          {t.published_totals_loading}
+        </div>
+      ) : publishedTotalsError ? (
+        <div className="juice-published-state is-error" role="alert">
+          <span>{t.published_totals_error}</span>
+          <button type="button" onClick={() => void refreshPublishedTotals()}>
+            {t.published_totals_retry}
+          </button>
+        </div>
+      ) : publishedTotals ? (
+        <>
+          <div className="juice-published-row" data-testid="published-totals">
+            <span>{publishedTotals.seats} {t.seats_unit}</span>
+            <span>{publishedTotals.meals} {t.meals_unit}</span>
+            <span>{publishedTotals.tables} {t.tables_unit}</span>
+          </div>
+          {publishedTotalsNote && (
+            <p className="juice-published-note" role="status">{publishedTotalsNote}</p>
+          )}
+        </>
+      ) : null}
+    </div>
+  );
 
   return (
     <div className="juice-shell" data-testid="overview-shell">
@@ -734,20 +865,7 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
         </div>
 
         <div className="juice-sidebar-footer">
-          <div className="juice-published-summary">
-            <div className="juice-published-label">{t.published_totals}</div>
-            <div className="juice-published-row">
-              <span>
-                {publishedTotals.seats} {t.seats_unit}
-              </span>
-              <span>
-                {publishedTotals.meals} {t.meals_unit}
-              </span>
-              <span>
-                {publishedTotals.tables} {t.tables_unit}
-              </span>
-            </div>
-          </div>
+          {renderPublishedTotals()}
 
           <Link href="/account" className="juice-user-pill" data-testid="overview-user-pill">
             <div className="juice-user-meta">
@@ -824,6 +942,7 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
             </button>
           ))}
         </nav>
+        {renderPublishedTotals("juice-published-summary-mobile")}
 
         {/* Top Bar */}
         <header className="juice-topbar">

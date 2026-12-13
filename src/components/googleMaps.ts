@@ -63,5 +63,7 @@ export async function resolveApproximateListingCenter(
     }
   })();
   areaCenterCache.set(cacheKey, lookup);
-  return lookup;
+  const result = await lookup;
+  if (!result) areaCenterCache.delete(cacheKey);
+  return result;
 }

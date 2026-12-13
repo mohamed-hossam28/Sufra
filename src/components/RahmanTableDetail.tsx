@@ -17,6 +17,8 @@ const messages = {
     actionError: "Could not update this table. Please try again.", canceledNote: "This table has been cancelled.",
     endedNote: "This serving window has ended.", publicPin: "Exact public location",
     mapUnavailable: "Map unavailable. The place is shown by its public name and area.",
+    share: "Share this table", shareCopied: "Table link copied.", shareSent: "Share sheet opened.",
+    shareError: "Could not copy the table link. Copy it from this field.", shareLink: "Public table link",
   },
   ar: {
     back: "كل العروض", loading: "جارٍ تحميل تفاصيل المائدة…", error: "تعذر تحميل هذه المائدة.",
@@ -27,6 +29,8 @@ const messages = {
     confirmCancel: "هل تريد إلغاء هذه المائدة العامة؟",
     canceledNote: "تم إلغاء هذه المائدة.", endedNote: "انتهت فترة التقديم.", publicPin: "الموقع العام الدقيق",
     mapUnavailable: "الخريطة غير متاحة. يظهر المكان باسمه العام ومنطقته.",
+    share: "مشاركة المائدة", shareCopied: "تم نسخ رابط المائدة.", shareSent: "تم فتح نافذة المشاركة.",
+    shareError: "تعذر نسخ الرابط. انسخه من هذا الحقل.", shareLink: "رابط المائدة العام",
   },
 } as const;
 
@@ -62,6 +66,8 @@ export function RahmanTableDetail({ language, setLanguage }: { language: Languag
   const [error, setError] = useState("");
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [shareStatus, setShareStatus] = useState<"copied" | "shared" | "error" | "">("");
+  const [shareFallbackUrl, setShareFallbackUrl] = useState("");
 
   async function load() {
     if (!listingId) return;
@@ -87,6 +93,32 @@ export function RahmanTableDetail({ language, setLanguage }: { language: Languag
     } catch { setActionError(t.actionError); } finally { setActionBusy(false); }
   }
 
+  async function shareTable() {
+    if (!listing) return;
+    const url = new URL(`/offers/${listing.id}`, window.location.origin).toString();
+    setShareStatus("");
+    setShareFallbackUrl("");
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title: listing.table_name || listing.public_place_name || "Sufra", url });
+        setShareStatus("shared");
+      } catch (caught) {
+        if (caught instanceof DOMException && caught.name === "AbortError") return;
+        setShareStatus("error");
+        setShareFallbackUrl(url);
+      }
+      return;
+    }
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard is unavailable.");
+      await navigator.clipboard.writeText(url);
+      setShareStatus("copied");
+    } catch {
+      setShareStatus("error");
+      setShareFallbackUrl(url);
+    }
+  }
+
   const status = listing?.service_status || "upcoming";
   const statusText = status === "serving" ? t.serving : status === "full" ? t.full : status === "ended" ? t.ended : status === "cancelled" ? t.cancelled : t.upcoming;
   return <div className="juice-state-page" dir={language === "ar" ? "rtl" : "ltr"}>
@@ -100,6 +132,25 @@ export function RahmanTableDetail({ language, setLanguage }: { language: Languag
           : <article className="rahman-detail">
             <Link href="/offers?type=rahman" className="inline-nav">{t.back}</Link>
             <div className="rahman-detail-heading"><div><span className="juice-type-badge juice-type-rahman" style={{ position: "static" }}>{language === "ar" ? "مائدة رحمن" : "Rahman table"}</span><h1>{listing.table_name || listing.public_place_name}</h1><p>{listing.public_place_name} · {listing.area_name}, {listing.city}</p></div><span className={`rahman-status status-${status}`} role="status">{statusText}</span></div>
+            <div className="rahman-share-actions">
+              <button type="button" className="juice-btn-secondary" onClick={() => void shareTable()}>{t.share}</button>
+              {shareStatus && (
+                <p role={shareStatus === "error" ? "alert" : "status"}>
+                  {shareStatus === "copied" ? t.shareCopied : shareStatus === "shared" ? t.shareSent : t.shareError}
+                </p>
+              )}
+              {shareFallbackUrl && (
+                <label>
+                  <span>{t.shareLink}</span>
+                  <input
+                    type="url"
+                    readOnly
+                    value={shareFallbackUrl}
+                    onFocus={(event) => event.currentTarget.select()}
+                  />
+                </label>
+              )}
+            </div>
             <p className="rahman-walkin">{t.walkin}</p>
             {(status === "cancelled" || status === "ended") && <div className="form-error" role="status">{status === "cancelled" ? t.canceledNote : t.endedNote}</div>}
             <RahmanMap listing={listing} language={language} />

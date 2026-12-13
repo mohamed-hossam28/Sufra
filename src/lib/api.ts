@@ -17,6 +17,11 @@ import type {
   VolunteerRole,
   VolunteerRoleInput,
 } from "./account";
+import type {
+  DashboardAreaOption,
+  PublishedTotals,
+  PublishedTotalsFilters,
+} from "./dashboard";
 
 export class ApiError extends Error {
   constructor(
@@ -108,6 +113,34 @@ export function requestAccessReview(): Promise<{ received: true; message: string
 
 export function getListings(): Promise<{ listings: MarketplaceListing[] }> {
   return request("/api/listings");
+}
+
+export function getDashboardAreaOptions(input: {
+  countryCode: string;
+  eventDate?: string;
+}): Promise<{ areas: DashboardAreaOption[] }> {
+  const query = new URLSearchParams({ countryCode: input.countryCode });
+  if (input.eventDate) query.set("eventDate", input.eventDate);
+  return request(`/api/listings/dashboard-areas?${query.toString()}`);
+}
+
+export function getPublishedTotals(
+  input: PublishedTotalsFilters,
+): Promise<{
+  eventDate: string | null;
+  countryCode: string | null;
+  areaPlaceIds: string[];
+  totals: PublishedTotals;
+}> {
+  const query = new URLSearchParams();
+  if (input.eventDate) query.set("eventDate", input.eventDate);
+  if (input.countryCode) query.set("countryCode", input.countryCode);
+  for (const areaPlaceId of input.areaPlaceIds ?? []) {
+    query.append("areaPlaceId", areaPlaceId);
+  }
+  const queryString = query.toString();
+  const suffix = queryString ? `?${queryString}` : "";
+  return request(`/api/listings/dashboard-totals${suffix}`);
 }
 
 export function getPublicRahmanTable(listingId: string): Promise<{ listing: MarketplaceListing }> {

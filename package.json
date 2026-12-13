@@ -10,7 +10,8 @@
     "start": "NODE_ENV=production tsx server/index.ts",
     "check": "tsc --noEmit",
     "test": "tsx --test server/*.test.ts",
-    "db:push": "drizzle-kit push"
+    "db:push": "drizzle-kit push",
+    "db:seed:demo": "tsx scripts/seed-demo.ts --target=development"
   },
   "dependencies": {
     "@clerk/express": "^2.1.108",
