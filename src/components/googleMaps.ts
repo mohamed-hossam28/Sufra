@@ -36,6 +36,11 @@ export async function resolveApproximateListingCenter(
   if (cached) return cached;
 
   const lookup = (async () => {
+    const countryName = listing.country_code
+      ? new Intl.DisplayNames(["en"], { type: "region" }).of(listing.country_code.toUpperCase()) || listing.country_code
+      : "";
+    const query = [listing.area_name, listing.city, countryName].filter(Boolean).join(", ");
+
     try {
       await loadGoogleMaps();
       const places = await google.maps.importLibrary("places") as google.maps.PlacesLibrary;
@@ -46,10 +51,6 @@ export async function resolveApproximateListingCenter(
         if (place.location) return { lat: place.location.lat(), lng: place.location.lng() };
       }
 
-      const countryName = listing.country_code
-        ? new Intl.DisplayNames(["en"], { type: "region" }).of(listing.country_code.toUpperCase()) || listing.country_code
-        : "";
-      const query = [listing.area_name, listing.city, countryName].filter(Boolean).join(", ");
       if (!query) return null;
       const result = await places.Place.searchByText({
         textQuery: query,
@@ -57,7 +58,33 @@ export async function resolveApproximateListingCenter(
         maxResultCount: 1,
       });
       const location = result.places[0]?.location;
-      return location ? { lat: location.lat(), lng: location.lng() } : null;
+      if (location) return { lat: location.lat(), lng: location.lng() };
+    } catch {
+      // Fall back to OpenStreetMap Nominatim when Google Maps is not configured
+    }
+
+    if (!query) return null;
+    try {
+      const url = new URL("https://nominatim.openstreetmap.org/search");
+      url.searchParams.set("format", "jsonv2");
+      url.searchParams.set("limit", "1");
+      url.searchParams.set("q", query);
+      if (listing.country_code) {
+        url.searchParams.set("countrycodes", listing.country_code.toLowerCase());
+      }
+      const response = await fetch(url.toString(), {
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) return null;
+      const rows = (await response.json()) as Array<{ lat?: string; lon?: string }>;
+      const lat = Number(rows[0]?.lat);
+      const lng = Number(rows[0]?.lon);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      // Round to 2 decimals (~1.1 km) so approximate areas never reveal exact locations.
+      return {
+        lat: Math.round(lat * 100) / 100,
+        lng: Math.round(lng * 100) / 100,
+      };
     } catch {
       return null;
     }

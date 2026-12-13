@@ -7,7 +7,10 @@ import { shadcn } from "@clerk/themes";
 import { Router as WouterRouter, Route, Switch, Redirect, Link, useLocation } from "wouter";
 import { OverviewShell } from "./components/OverviewShell";
 import { PublicOffersPage } from "./components/PublicOffersPage";
+import { PublishedTotalsSummary } from "./components/PublishedTotalsSummary";
 import { RahmanTableDetail } from "./components/RahmanTableDetail";
+import { getPublishedTotals } from "./lib/api";
+import type { PublishedTotals } from "./lib/dashboard";
 import { SignInFlow } from "./components/SignInFlow";
 import {
   genders,
@@ -214,7 +217,31 @@ function Layout({ children }: { children: ReactNode }) {
 }
 
 function HomePage() {
+  const { language } = useContext(LanguageContext);
   const t = useCopy();
+  const isAr = language === "ar";
+  const [totals, setTotals] = useState<PublishedTotals | null>(null);
+  const [totalsLoading, setTotalsLoading] = useState(true);
+  const [totalsError, setTotalsError] = useState(false);
+
+  const loadTotals = useCallback(async () => {
+    setTotalsLoading(true);
+    setTotalsError(false);
+    try {
+      const response = await getPublishedTotals({});
+      setTotals(response.totals);
+    } catch {
+      setTotals(null);
+      setTotalsError(true);
+    } finally {
+      setTotalsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTotals();
+  }, [loadTotals]);
+
   return <Layout>
     <main>
       <section className="page-frame home-hero">
@@ -223,7 +250,7 @@ function HomePage() {
           <h1>{t.heroTitle}</h1>
           <p>{t.heroText}</p>
           <div className="hero-buttons">
-            <Link href="/sign-up" className="button-primary">{t.explore}<span aria-hidden="true">→</span></Link>
+            <Link href="/offers" className="button-primary">{t.explore}<span aria-hidden="true">→</span></Link>
             <Link href="/sign-in" className="button-secondary">{t.signIn}</Link>
           </div>
           <p className="privacy-note">{t.privacy}</p>
@@ -231,6 +258,43 @@ function HomePage() {
         <div className="hero-art animate-in animate-delay" aria-label={t.artLabel} role="img">
           <span className="art-moon" /><span className="art-table" /><span className="art-label">{t.artLabel}</span>
         </div>
+      </section>
+      <section className="page-frame" style={{ paddingBottom: 32 }}>
+        <PublishedTotalsSummary
+          direction={isAr ? "rtl" : "ltr"}
+          title={isAr ? "إجماليات المنشورات" : "Published totals"}
+          scope={isAr ? "كل التواريخ · كل المناطق" : "All dates · All areas"}
+          loading={totalsLoading}
+          error={totalsError}
+          totals={totals}
+          note=""
+          labels={
+            isAr
+              ? {
+                  loading: "جارٍ تحميل إجماليات المنشورات…",
+                  error: "تعذر تحميل إجماليات المنشورات.",
+                  retry: "حاول مجدداً",
+                  seat: "مقعد منشور",
+                  seats: "مقاعد منشورة",
+                  meal: "وجبة منشورة",
+                  meals: "وجبات منشورة",
+                  table: "مائدة رحمن",
+                  tables: "موائد رحمن",
+                }
+              : {
+                  loading: "Loading published totals…",
+                  error: "Published totals could not be loaded.",
+                  retry: "Try again",
+                  seat: "published seat",
+                  seats: "published seats",
+                  meal: "published meal",
+                  meals: "published meals",
+                  table: "Rahman table",
+                  tables: "Rahman tables",
+                }
+          }
+          onRetry={() => void loadTotals()}
+        />
       </section>
       <section className="section-band tinted">
         <div className="page-frame story-grid">
