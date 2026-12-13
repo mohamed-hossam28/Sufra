@@ -36,6 +36,7 @@ import {
 import { MessagesView } from "./MessagesView";
 import { SharedOffersMap } from "./PublicOffersPage";
 import { OfferAreaPicker } from "./OfferAreaPicker";
+import { PublishedTotalsSummary } from "./PublishedTotalsSummary";
 import { resolveApproximateListingCenter } from "./googleMaps";
 import {
   distanceBetweenKm,
@@ -80,8 +81,11 @@ const i18n = {
     published_totals_retry: "Retry totals",
     nearby_short: "nearby",
     nearby_totals_partial: (count: number) => `Nearby totals may omit ${count} area${count === 1 ? "" : "s"} without a map location.`,
+    seat_unit: "seat",
     seats_unit: "seats",
+    meal_unit: "meal",
     meals_unit: "meals",
+    table_unit: "table",
     tables_unit: "tables",
     verified_guest: "Verified",
     paused_guest: "Paused",
@@ -168,8 +172,11 @@ const i18n = {
     published_totals_retry: "إعادة تحميل الإجماليات",
     nearby_short: "والقريبة",
     nearby_totals_partial: (count: number) => `قد لا تشمل إجماليات المناطق القريبة ${count} منطقة تعذر تحديد موقعها على الخريطة.`,
+    seat_unit: "مقعد",
     seats_unit: "مقاعد",
+    meal_unit: "وجبة",
     meals_unit: "وجبات",
+    table_unit: "مائدة",
     tables_unit: "موائد",
     verified_guest: "حساب موثق",
     paused_guest: "متوقف مؤقتاً",
@@ -729,35 +736,27 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
       : t.use_location,
     formattedTotalsDate,
   ].join(" · ");
-  const renderPublishedTotals = (className = "") => (
-    <div className={`juice-published-summary ${className}`.trim()}>
-      <div className="juice-published-label">{t.published_totals}</div>
-      <div className="juice-published-scope">{totalsScope}</div>
-      {publishedTotalsLoading ? (
-        <div className="juice-published-state" role="status" aria-busy="true">
-          {t.published_totals_loading}
-        </div>
-      ) : publishedTotalsError ? (
-        <div className="juice-published-state is-error" role="alert">
-          <span>{t.published_totals_error}</span>
-          <button type="button" onClick={() => void refreshPublishedTotals()}>
-            {t.published_totals_retry}
-          </button>
-        </div>
-      ) : publishedTotals ? (
-        <>
-          <div className="juice-published-row" data-testid="published-totals">
-            <span>{publishedTotals.seats} {t.seats_unit}</span>
-            <span>{publishedTotals.meals} {t.meals_unit}</span>
-            <span>{publishedTotals.tables} {t.tables_unit}</span>
-          </div>
-          {publishedTotalsNote && (
-            <p className="juice-published-note" role="status">{publishedTotalsNote}</p>
-          )}
-        </>
-      ) : null}
-    </div>
-  );
+  const publishedTotalsSummaryProps = {
+    direction: language === "ar" ? "rtl" as const : "ltr" as const,
+    title: t.published_totals,
+    scope: totalsScope,
+    loading: publishedTotalsLoading,
+    error: publishedTotalsError,
+    totals: publishedTotals,
+    note: publishedTotalsNote,
+    labels: {
+      loading: t.published_totals_loading,
+      error: t.published_totals_error,
+      retry: t.published_totals_retry,
+      seat: t.seat_unit,
+      seats: t.seats_unit,
+      meal: t.meal_unit,
+      meals: t.meals_unit,
+      table: t.table_unit,
+      tables: t.tables_unit,
+    },
+    onRetry: () => void refreshPublishedTotals(),
+  };
 
   return (
     <div className="juice-shell" data-testid="overview-shell">
@@ -865,7 +864,7 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
         </div>
 
         <div className="juice-sidebar-footer">
-          {renderPublishedTotals()}
+          <PublishedTotalsSummary {...publishedTotalsSummaryProps} />
 
           <Link href="/account" className="juice-user-pill" data-testid="overview-user-pill">
             <div className="juice-user-meta">
@@ -942,7 +941,10 @@ export function OverviewShell({ language, setLanguage, activeView, basePath }: O
             </button>
           ))}
         </nav>
-        {renderPublishedTotals("juice-published-summary-mobile")}
+        <PublishedTotalsSummary
+          {...publishedTotalsSummaryProps}
+          className="juice-published-summary-mobile"
+        />
 
         {/* Top Bar */}
         <header className="juice-topbar">

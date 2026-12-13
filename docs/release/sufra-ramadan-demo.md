@@ -27,11 +27,30 @@ Synthetic accounts do not correspond to Clerk users or real email addresses. Rer
 - A public table link resolves to the original table and its volunteer roles; repeated visits do not create another dashboard count.
 - The seed was run twice and returned the same Cairo date and walkthrough totals.
 - PostgreSQL integration tests cover last-place concurrency, booking deadlines, privacy, idempotent retries, and timed-event processing through a fresh database pool.
+- Dashboard summary rendering tests cover English LTR and Arabic RTL loading, retryable-error, scoped-total, and partial nearby-area warning states.
+- A full-page screenshot records the synthetic public Rahman table and its volunteer role. It does not show the authenticated dashboard.
+
+![Synthetic Cairo Rahman table and volunteer role](sufra-ramadan-table-walkthrough.jpg)
 
 ## Release checks still open
 
 - Published Clerk signup, verification, password reset, and Google linking have not been tested on a published app.
 - The authenticated dashboard has not been visually verified in a signed-in browser session.
-- No published URL, tested commit, or synthetic-data recording exists yet.
+- No published URL, tested commit, or full synthetic-data recording exists yet. The screenshot above is only public-table evidence.
 - Keep booking and chat in the synthetic-data preview while issue #18 is deferred; do not publish real-user flows without a working report path and an assigned reviewer.
-- No production deployment has been made, so production rollback evidence remains pending.
+
+## Disable and restore
+
+The deployment service currently reports that this project has no active deployment. No production rollback has been performed, and there is no production URL to record.
+
+There is no flow-specific production kill switch. If a blocking check fails before publication, keep the app unpublished and keep real-user booking and chat out of scope. If the app is published before those gates pass, use the full-deployment shutdown as the immediate stop:
+
+1. Open **Publishing**, choose **Shut down deployment**, and confirm. This stops the live deployment and deployment charges without deleting project files, code, or the database. Custom domain connections are removed and must be re-added if the project is published again.
+2. Fix the blocking issue and rerun `npm run check`, `npm test`, and `npm run build`.
+3. In **Publishing → History**, select the last known-good build and choose **Redeploy** only if restoring that older build is safer than publishing the fix.
+4. Before reopening access, verify the actual published URL, run the health and dashboard-total smoke checks, and repeat every affected release check.
+
+Replit references:
+
+- [Deployment and publishing](https://docs.replit.com/help/deployment-and-publishing)
+- [After you publish](https://docs.replit.com/features/publishing/after-you-publish)
